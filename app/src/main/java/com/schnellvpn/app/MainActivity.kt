@@ -85,6 +85,8 @@ import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
+const val CHECKOUT_URL = "https://a-z-exe.github.io/SchnellVPN/checkout.html"
+
 // ---------------- رنگ‌ها (همون توکن‌های طراحی HTML قبلی) ----------------
 data class AppColors(
     val bg: Color, val surface: Color, val surface2: Color, val border: Color,
@@ -1410,12 +1412,20 @@ fun HomeScreen(
 
     GlassBackground(isDark = isDark, enabled = glass) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        val ctx = LocalContext.current
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("SchnellVPN", color = colors.amber, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Box(
-                Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2).clickable { onOpenSettings() },
-                contentAlignment = Alignment.Center
-            ) { Text("⚙", color = colors.textDim, fontSize = 16.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2)
+                        .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) },
+                    contentAlignment = Alignment.Center
+                ) { Text("💳", color = colors.textDim, fontSize = 16.sp) }
+                Box(
+                    Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2).clickable { onOpenSettings() },
+                    contentAlignment = Alignment.Center
+                ) { Text("⚙", color = colors.textDim, fontSize = 16.sp) }
+            }
         }
 
         if (profiles.size > 1) {

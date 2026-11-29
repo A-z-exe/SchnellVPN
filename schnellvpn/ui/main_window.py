@@ -76,6 +76,7 @@ STATE_RECONNECTING = "reconnecting"
 
 LANG_NAMES = {"fa": "فارسی", "en": "English", "de": "Deutsch"}
 CHANNEL_URL = "https://t.me/SchnellVPN"
+CHECKOUT_URL = "https://a-z-exe.github.io/SchnellVPN/checkout.html"
 
 # A single failed probe is usually a blip, and mobile/VPN links often stall a
 # single request. Tolerate several missed cycles before restarting the tunnel:
@@ -376,6 +377,10 @@ class MainWindow(QMainWindow):
         self.logs_button.clicked.connect(self._open_logs)
         self.share_button = QPushButton()
         self.share_button.clicked.connect(self._share_profile)
+        self.buy_button = QPushButton()
+        self.buy_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(CHECKOUT_URL))
+        )
         for button in (
             self.add_sub_button,
             self.refresh_button,
@@ -384,6 +389,7 @@ class MainWindow(QMainWindow):
         ):
             row.addWidget(button)
         row.addStretch(1)
+        row.addWidget(self.buy_button)
         row.addWidget(self.share_button)
         row.addWidget(self.logs_button)
         return row
@@ -471,6 +477,7 @@ class MainWindow(QMainWindow):
         self.delay_button.setText(t(self.lang, "test_delay"))
         self.logs_button.setText(t(self.lang, "logs"))
         self.share_button.setText(t(self.lang, "share"))
+        self.buy_button.setText(t(self.lang, "buy"))
         self.settings_button.setToolTip(t(self.lang, "settings"))
         self.theme_button.setToolTip(t(self.lang, "theme"))
         self.update_button.setToolTip(f"{t(self.lang, 'check_update')} \u00b7 v{__version__}")

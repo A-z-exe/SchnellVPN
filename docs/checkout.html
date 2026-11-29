@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SchnellVPN — خرید اشتراک</title>
+<style>
+  :root { --bg:#0A0F18; --card:#0E1520; --line:#1A2533; --text:#E6EDF3; --dim:#8496AC; --accent:#22D3EE; --amber:#FBBF24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.7 Tahoma,"Segoe UI",sans-serif; }
+  .wrap { max-width:860px; margin:auto; padding:40px 18px 70px; }
+  .brand { display:flex; align-items:center; gap:12px; margin-bottom:26px; }
+  .brand b { font-size:22px; }
+  .tag { color:var(--dim); font-size:12px; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  .sub { color:var(--dim); margin:0 0 24px; font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; margin-bottom:18px; }
+  label { display:block; color:var(--dim); font-size:12px; margin-bottom:6px; }
+  input { width:100%; background:#0A111B; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:11px 13px; font:inherit; outline:none; }
+  input:focus { border-color:var(--accent); }
+  .plans { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .plan { background:#0A111B; border:1px solid var(--line); border-radius:13px; padding:16px; cursor:pointer; }
+  .plan.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .plan h3 { margin:0 0 4px; font-size:15px; }
+  .plan .price { color:var(--amber); font-weight:bold; font-size:17px; }
+  .plan .usd { color:var(--dim); font-size:11px; }
+  button { cursor:pointer; font:inherit; }
+  .pay { width:100%; background:linear-gradient(90deg,#2563EB,#22D3EE); color:#04121F; border:0; border-radius:13px; padding:14px; font-weight:bold; font-size:16px; margin-top:16px; }
+  .pay:disabled { opacity:.5; cursor:not-allowed; }
+  .msg { font-size:12px; margin-top:10px; min-height:18px; }
+  .err { color:#F87171; }
+  .ok { color:#34D399; }
+  .hidden { display:none; }
+  code { direction:ltr; display:block; background:#0A111B; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--accent); word-break:break-all; margin-top:10px; }
+  .small { color:var(--dim); font-size:11px; }
+  @media (max-width:640px) { .plans { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><b>SchnellVPN</b><span class="tag">خرید اشتراک · USDT (TRC20)</span></div>
+
+  <div id="buy">
+    <h1>خرید اشتراک</h1>
+    <p class="sub">ایمیل خود را وارد کنید، پلن را انتخاب کنید و با ارز دیجیتال پرداخت کنید. اشتراک بلافاصله بعد از پرداخت ساخته میشود.</p>
+    <div class="card">
+      <label for="email">ایمیل</label>
+      <input id="email" type="email" placeholder="you@example.com" dir="ltr">
+    </div>
+    <div class="card">
+      <label>انتخاب پلن</label>
+      <div class="plans" id="plans"></div>
+      <button class="pay" id="pay">پرداخت با USDT</button>
+      <div class="msg" id="msg"></div>
+    </div>
+  </div>
+
+  <div id="waiting" class="hidden">
+    <div class="card">
+      <h1>در انتظار پرداخت…</h1>
+      <p class="sub">پس از پرداخت، این صفحه بهطور خودکار اشتراک شما را نمایش میدهد. میتوانید این صفحه را باز نگه دارید.</p>
+      <button class="pay" id="check">بررسی مجدد پرداخت</button>
+      <div class="msg" id="wmsg"></div>
+    </div>
+  </div>
+
+  <div id="done" class="hidden">
+    <div class="card">
+      <h1 class="ok">پرداخت موفق ✅</h1>
+      <p class="sub">اشتراک شما آماده است.</p>
+      <label>لینک اشتراک</label>
+      <code id="sublink"></code>
+      <button class="pay" id="copy">کپی لینک</button>
+      <div class="msg" id="dmsg"></div>
+      <p class="small" id="emailline"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = "https://schnellvpn-admin.a-z-exe.workers.dev";
+let plans = [], selected = null, orderId = null, pollTimer = null;
+
+const $ = (id) => document.getElementById(id);
+const msg = (id, text, cls="") => { $(id).textContent = text; $(id).className = "msg " + cls; };
+
+function renderPlans() {
+  const box = $("plans");
+  box.innerHTML = "";
+  plans.forEach((p) => {
+    const div = document.createElement("div");
+    div.className = "plan" + (selected === p.id ? " sel" : "");
+    const fa = p.name_fa || p.name_en;
+    div.innerHTML = `<h3>${esc(fa)}</h3><div class="price">${fmt(p.price_toman)} تومان</div><div class="usd">≈ ${p.price_usdt} USDT</div>`;
+    div.onclick = () => { selected = p.id; renderPlans(); };
+    box.appendChild(div);
+  });
+}
+const fmt = (n) => Number(n || 0).toLocaleString("fa-IR");
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function load() {
+  try {
+    const r = await fetch(API + "/billing/plans");
+    const d = await r.json();
+    plans = d.plans || [];
+    if (plans.length) { selected = plans[0].id; renderPlans(); }
+  } catch (e) {
+    msg("msg", "خطا در ارتباط با سرور", "err");
+  }
+}
+
+$("pay").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg("msg", "ایمیل معتبر وارد کنید", "err");
+  if (!selected) return msg("msg", "یک پلن انتخاب کنید", "err");
+  $("pay").disabled = true;
+  msg("msg", "در حال ساخت فاکتور…");
+  try {
+    const r = await fetch(API + "/billing/checkout", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, plan_id: selected }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.pay_url) throw new Error(d.error || "خطا");
+    orderId = d.order_id;
+    history.replaceState(null, "", "?order=" + encodeURIComponent(orderId));
+    $("buy").classList.add("hidden");
+    $("waiting").classList.remove("hidden");
+    window.open(d.pay_url, "_blank");
+    poll();
+  } catch (e) {
+    msg("msg", e.message || "خطا در ساخت فاکتور", "err");
+    $("pay").disabled = false;
+  }
+};
+
+async function poll() {
+  if (!orderId) return;
+  try {
+    const r = await fetch(API + "/billing/status?id=" + encodeURIComponent(orderId));
+    const d = await r.json();
+    if (d.status === "paid") {
+      if (pollTimer) clearInterval(pollTimer);
+      $("waiting").classList.add("hidden");
+      $("done").classList.remove("hidden");
+      $("sublink").textContent = d.sub_link || "";
+      $("emailline").textContent = "نام کاربری: " + (d.username || "-");
+      return true;
+    }
+    if (d.status === "failed") {
+      msg("wmsg", "ساخت اشتراک ناموفق بود، لطفاً مجدداً تلاش کنید", "err");
+      return true;
+    }
+    msg("wmsg", "در انتظار پرداخت…");
+  } catch (e) { msg("wmsg", "اتصال موقتاً برقرار نشد، دوباره تلاش میشود"); }
+  return false;
+}
+
+$("check").onclick = () => poll();
+$("copy").onclick = async () => {
+  const text = $("sublink").textContent;
+  try { await navigator.clipboard.writeText(text); msg("dmsg", "کپی شد", "ok"); }
+  catch { msg("dmsg", "کپی نشد، لینک رو دستی انتخاب کن", "err"); }
+};
+
+const fromUrl = new URLSearchParams(location.search).get("order");
+if (fromUrl) {
+  orderId = fromUrl;
+  $("buy").classList.add("hidden");
+  $("waiting").classList.remove("hidden");
+  poll();
+  pollTimer = setInterval(poll, 4000);
+}
+load();
+</script>
+</body>
+</html>
