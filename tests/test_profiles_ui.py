@@ -92,6 +92,15 @@ def test_double_click_profile_toggles_expansion(tmp_path, qt_app):
         delete_qt(window)
 
 
+def test_ping_colours_follow_the_new_thresholds():
+    ok = mw.MainWindow._ms_color(233)
+    mid = mw.MainWindow._ms_color(800)
+    bad = mw.MainWindow._ms_color(1811)
+    assert ok.name().lower() == "#34d399"
+    assert mid.name().lower() == "#fbbf24"
+    assert bad.name().lower() == "#f87171"
+
+
 def test_dark_theme_styles_the_server_tree():
     from schnellvpn.ui.theme import stylesheet
 

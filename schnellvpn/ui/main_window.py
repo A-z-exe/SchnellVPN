@@ -850,13 +850,14 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _ms_color(ms: Optional[int]) -> QColor:
+        """<600 سبز، ۶۰۰–۱۰۰۰ زرد، بالای ۱۰۰۰ قرمز."""
         if ms is None:
             return QColor("#6B7A90")
         if ms == 0:
             return QColor(ACCENT)
-        if ms < 250:
-            return QColor(SUCCESS)
         if ms < 600:
+            return QColor(SUCCESS)
+        if ms <= 1000:
             return QColor(WARN)
         return QColor(DANGER)
 

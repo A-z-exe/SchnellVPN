@@ -139,7 +139,7 @@ QTableWidget::item { border-bottom: 1px solid #131D2A; padding: 6px 4px; }
 QTableWidget::item:selected { background: #122234; color: #E6EDF3; }
 QTreeWidget { background: transparent; border: none; outline: none;
               selection-background-color: transparent; }
-QTreeWidget::item { background: transparent; color: #D7E3F1;
+QTreeWidget::item { background: transparent;
                     border-bottom: 1px solid #131D2A; padding: 6px 4px; }
 QTreeWidget::item:selected { background: #122234; color: #E6EDF3; }
 QTreeWidget::branch { background: transparent; }
@@ -211,7 +211,7 @@ QTableWidget { background: transparent; border: none; gridline-color: transparen
 QTableWidget::item { border-bottom: 1px solid #E7EDF5; padding: 6px 4px; }
 QTableWidget::item:selected { background: #E0F2FE; color: #0F172A; }
 QTreeWidget { background: transparent; border: none; outline: none; }
-QTreeWidget::item { background: transparent; color: #1E293B;
+QTreeWidget::item { background: transparent;
                     border-bottom: 1px solid #E7EDF5; padding: 6px 4px; }
 QTreeWidget::item:selected { background: #E0F2FE; color: #0F172A; }
 QTreeWidget::branch { background: transparent; }
