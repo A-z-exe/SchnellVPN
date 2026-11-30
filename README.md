@@ -24,7 +24,7 @@ All three builds (`SchnellVPN.apk`, `SchnellVPN.exe`, `SchnellVPN-Win7.exe`, `.d
 are attached to the same [release](https://github.com/A-z-exe/SchnellVPN/releases). The desktop
 apps update themselves from that release; the Android app checks the same feed.
 
-The Android APK installs on **Android 8 (API 24) through the latest release (Android 16/17)**.
+The Android APK installs on **Android 7.0 (API 24) through the latest release (Android 16/17)**.
 The release ships one APK per CPU type so the download stays around 65 MB instead of 170 MB:
 `*-arm64-v8a.apk` for nearly all phones, `*-armeabi-v7a.apk` for older 32-bit phones, and
 `*-x86_64.apk` / `*-x86.apk` for emulators. Native libraries are 16 KB-page compatible, which
@@ -154,6 +154,12 @@ cd SchnellVPN
 **چه اطلاعاتی به سرور پروژه می‌رود؟** هیچ حساب یا اطلاعات شخصی. هر نصب یک شناسه‌ی تصادفی (`install_id`) می‌سازد و همراه پلتفرم/نسخه/زبان یک‌بار پس از باز شدن به سرور اعلان پروژه می‌فرستد تا پیام‌ها و فرمان‌های اضطراری دریافت شوند؛ در دسترس نبودن این سرور هیچ اثری روی اتصال ندارد.
 
 **اینترنت گوشی خاموش باشد چه می‌شود؟** اپ اجازه‌ی اتصال نمی‌دهد و پینگ الکی نشان نمی‌دهد؛ درستی مسیر هم بعد از اتصال با یک درخواست واقعی از داخل تونل بررسی می‌شود.
+
+## 📚 مستندات
+
+- [حریم خصوصی / Privacy Policy](PRIVACY.md) — چه داده‌ای (اگر باشد) جمع‌آوری می‌شود، کانال اعلان و فرمان، و سیاست نگهداری داده.
+- [امنیت / Security Policy](SECURITY.md) — نحوه‌ی گزارش نقاط ضعف، یکپارچگی به‌روزرسانی (SHA-256) و مرزهای امنیتی.
+- [مشارکت / Contributing](CONTRIBUTING.md) — ارسال pull request، CI، و قواعد کد.
 
 ## 📄 مجوز
 
