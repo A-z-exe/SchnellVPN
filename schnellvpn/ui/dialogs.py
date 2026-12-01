@@ -5,10 +5,11 @@ from __future__ import annotations
 import io
 import platform
 import re
+import threading
 from typing import Callable, Optional
 
 import segno
-from PySide6.QtCore import Qt, QTimer, QUrl, QUrlQuery
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, QUrlQuery, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIntValidator, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -22,6 +23,8 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
@@ -31,6 +34,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core import billing
+from ..core.billing import CheckoutResult, OrderStatus, Plan
 from ..core.links import LinkError, parse_outbound
 from ..core.models import VpnServer
 from ..core.runner import app_data_dir, find_binary
@@ -678,3 +683,283 @@ class AboutDialog(BaseDialog):
         close = box.addButton(self.tr_("close"), QDialogButtonBox.AcceptRole)
         close.clicked.connect(self.accept)
         layout.addWidget(box)
+
+
+class _BgTask(QObject):
+    """Runs a callable in a daemon thread, delivering the result on the UI thread."""
+
+    ok = Signal(object)
+    err = Signal(object)
+
+    def __init__(self, fn: Callable[[], object], parent: Optional[QObject] = None):
+        super().__init__(parent)
+        self._fn = fn
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        try:
+            self.ok.emit(self._fn())
+        except Exception as exc:  # noqa: BLE001 - surfaced in the UI
+            self.err.emit(exc)
+
+
+class BuyDialog(BaseDialog):
+    """In-app storefront: pick a plan, pay with USDT, get the sub link.
+
+    The dialog polls the billing worker while the customer pays (Crypto Pay
+    invoice), and hands the fresh subscription link back to the caller when
+    the order is settled. If plans cannot be fetched, it degrades to opening
+    the web checkout page.
+    """
+
+    def __init__(
+        self,
+        lang: str,
+        default_email: str = "",
+        resume_order_id: str = "",
+        parent: Optional[QWidget] = None,
+    ):
+        super().__init__(lang, parent)
+        self.setWindowTitle(self.tr_("buy_title"))
+        self.setMinimumWidth(540)
+
+        self._plans: list[Plan] = []
+        self._order: Optional[CheckoutResult] = None
+        self._poll_task: Optional[_BgTask] = None
+        self._timers: list[QTimer] = []
+        self.result_sub_link = ""
+        self.result_username = ""
+        self.result_plan_title = ""
+        self.pending_order_id = ""
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(10)
+
+        plans_label = QLabel(self.tr_("buy_plans"))
+        plans_label.setObjectName("subtitle")
+        layout.addWidget(plans_label)
+
+        self.plans_list = QListWidget()
+        self.plans_list.setMinimumHeight(120)
+        layout.addWidget(self.plans_list)
+
+        form = QFormLayout()
+        self.email_edit = QLineEdit(default_email)
+        self.email_edit.setLayoutDirection(Qt.LeftToRight)
+        self.email_edit.setPlaceholderText("name@example.com")
+        form.addRow(self.tr_("buy_email"), self.email_edit)
+        layout.addLayout(form)
+
+        self.status_label = QLabel(self.tr_("buy_loading"))
+        self.status_label.setObjectName("hint")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+
+        self.buy_button = QPushButton(self.tr_("buy_now"))
+        self.buy_button.setEnabled(False)
+        self.buy_button.clicked.connect(self._start_checkout)
+        layout.addWidget(self.buy_button)
+
+        # -- payment panel (shown after the order exists) ----------------
+        self.pay_panel = QWidget()
+        pay_layout = QVBoxLayout(self.pay_panel)
+        pay_layout.setContentsMargins(0, 8, 0, 0)
+        pay_layout.setSpacing(6)
+        pay_hint = QLabel(self.tr_("buy_payment_hint"))
+        pay_hint.setWordWrap(True)
+        pay_hint.setObjectName("hint")
+        pay_layout.addWidget(pay_hint)
+        self.pay_url_label = QLabel("")
+        self.pay_url_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.pay_url_label.setLayoutDirection(Qt.LeftToRight)
+        self.pay_url_label.setWordWrap(True)
+        pay_layout.addWidget(self.pay_url_label)
+        pay_row = QHBoxLayout()
+        self.open_button = QPushButton(self.tr_("buy_open"))
+        self.copy_button = QPushButton(self.tr_("copy"))
+        self.open_button.clicked.connect(self._open_pay_url)
+        self.copy_button.clicked.connect(self._copy_pay_url)
+        pay_row.addWidget(self.open_button)
+        pay_row.addWidget(self.copy_button)
+        pay_row.addStretch(1)
+        pay_layout.addLayout(pay_row)
+        self.pay_panel.setVisible(False)
+        layout.addWidget(self.pay_panel)
+
+        # -- success panel -----------------------------------------------
+        self.success_panel = QWidget()
+        s_ok = QLabel(self.tr_("buy_paid"))
+        s_ok.setStyleSheet(f"color: #22C55E; font-size: 13px;")
+        self.sub_link_label = QLabel("")
+        self.sub_link_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.sub_link_label.setLayoutDirection(Qt.LeftToRight)
+        self.sub_link_label.setWordWrap(True)
+        s_copy = QPushButton(self.tr_("copy"))
+        s_copy.clicked.connect(self._copy_sub_link)
+        self.import_button = QPushButton(self.tr_("buy_import"))
+        self.import_button.clicked.connect(self.accept)
+        s_row = QHBoxLayout()
+        s_row.addWidget(s_copy)
+        s_row.addWidget(self.import_button)
+        s_row.addStretch(1)
+        success_layout = QVBoxLayout(self.success_panel)
+        success_layout.setContentsMargins(0, 8, 0, 0)
+        success_layout.setSpacing(6)
+        success_layout.addWidget(s_ok)
+        success_layout.addWidget(self.sub_link_label)
+        success_layout.addLayout(s_row)
+        self.success_panel.setVisible(False)
+        layout.addWidget(self.success_panel)
+
+        close_row = QHBoxLayout()
+        self.web_fallback = QPushButton(self.tr_("buy_fallback"))
+        self.web_fallback.clicked.connect(self._open_web_checkout)
+        self.web_fallback.setVisible(False)
+        close_row.addWidget(self.web_fallback)
+        close_row.addStretch(1)
+        cancel = QPushButton(self.tr_("cancel"))
+        cancel.clicked.connect(self.reject)
+        close_row.addWidget(cancel)
+        layout.addLayout(close_row)
+
+        if resume_order_id:
+            self._resume(resume_order_id)
+        else:
+            self._load_plans()
+
+    # ------------------------------------------------------------------ api
+
+    def selected_plan(self) -> Optional[Plan]:
+        item = self.plans_list.currentItem()
+        if item is None:
+            return None
+        plan_id = item.data(Qt.UserRole)
+        return next((p for p in self._plans if p.id == plan_id), None)
+
+    # ------------------------------------------------------------------ plans
+
+    def _load_plans(self) -> None:
+        task = _BgTask(lambda: billing.fetch_plans(), self)
+        task.ok.connect(self._plans_loaded)
+        task.err.connect(self._plans_failed)
+        task.start()
+
+    def _plans_loaded(self, plans: list[Plan]) -> None:
+        self._plans = plans
+        self.plans_list.clear()
+        for plan in plans:
+            price = f"{plan.price_usdt:g} USDT"
+            if plan.price_toman:
+                price += f" ({plan.price_toman:,} {self.tr_('buy_toman')})"
+            item = QListWidgetItem(f"{plan.title(self.lang)}  ·  {plan.subtitle(self.lang)}  ·  {price}")
+            item.setData(Qt.UserRole, plan.id)
+            self.plans_list.addItem(item)
+        if self.plans_list.count():
+            self.plans_list.setCurrentRow(0)
+            self.buy_button.setEnabled(True)
+            self.status_label.setText(self.tr_("buy_ready"))
+        else:
+            self.buy_button.setEnabled(False)
+            self.status_label.setText(self.tr_("buy_load_fail"))
+            self.web_fallback.setVisible(True)
+
+    def _plans_failed(self, exc: Exception) -> None:
+        self.status_label.setText(self.tr_("buy_load_fail"))
+        self.web_fallback.setVisible(True)
+
+    def _resume(self, order_id: str) -> None:
+        self.status_label.setText(self.tr_("buy_resuming"))
+        self._poll(order_id, resume=True)
+
+    # ------------------------------------------------------------------ checkout
+
+    def _start_checkout(self) -> None:
+        plan = self.selected_plan()
+        email = self.email_edit.text().strip()
+        if plan is None:
+            return
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            self.status_label.setText(self.tr_("buy_bad_email"))
+            return
+        self.buy_button.setEnabled(False)
+        self.status_label.setText(self.tr_("buy_creating"))
+        task = _BgTask(lambda: billing.create_order(email, plan.id), self)
+        task.ok.connect(lambda result: self._checkout_done(result, plan))
+        task.err.connect(self._checkout_failed)
+        task.start()
+
+    def _checkout_done(self, result: CheckoutResult, plan: Plan) -> None:
+        self._order = result
+        self.pending_order_id = result.order_id
+        self.result_plan_title = plan.title(self.lang)
+        self.pay_url_label.setText(result.pay_url)
+        self.pay_panel.setVisible(True)
+        self.status_label.setText(self.tr_("buy_wait"))
+        timer = QTimer(self)
+        timer.setInterval(4000)
+        timer.timeout.connect(lambda: self._poll(result.order_id))
+        timer.start()
+        self._timers.append(timer)
+
+    def _checkout_failed(self, exc: Exception) -> None:
+        self.buy_button.setEnabled(True)
+        self.status_label.setText(f"{self.tr_('buy_fail')}: {exc}")
+
+    def _poll(self, order_id: str, resume: bool = False) -> None:
+        if not resume and self._poll_task is not None:
+            return
+        task = _BgTask(lambda: billing.check_order(order_id), self)
+        task.ok.connect(lambda status: self._poll_done(status, resume=resume))
+        task.err.connect(self._poll_failed)
+        task.start()
+        self._poll_task = task
+
+    def _poll_done(self, status: OrderStatus, resume: bool = False) -> None:
+        self._poll_task = None
+        if status.status == "paid" and status.sub_link:
+            self._stop_timers()
+            self.result_sub_link = status.sub_link
+            self.result_username = status.username
+            self.sub_link_label.setText(status.sub_link)
+            self.success_panel.setVisible(True)
+            self.pay_panel.setVisible(False)
+            self.status_label.setText("")
+            return
+        if status.status == "failed":
+            self._stop_timers()
+            self.buy_button.setEnabled(True)
+            self.status_label.setText(f"{self.tr_('buy_fail')}: {status.error or ''}".rstrip(": "))
+            return
+        if not resume:
+            self.status_label.setText(self.tr_("buy_wait"))
+
+    def _poll_failed(self, exc: Exception) -> None:
+        self._poll_task = None
+        # Network hiccups while polling are transient; keep waiting.
+
+    def _stop_timers(self) -> None:
+        for timer in self._timers:
+            timer.stop()
+        self._timers.clear()
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self._stop_timers()
+
+    # ------------------------------------------------------------------ helpers
+
+    def _open_pay_url(self) -> None:
+        text = self.pay_url_label.text()
+        if text:
+            QDesktopServices.openUrl(QUrl(text))
+
+    def _copy_pay_url(self) -> None:
+        QApplication.clipboard().setText(self.pay_url_label.text())
+
+    def _copy_sub_link(self) -> None:
+        QApplication.clipboard().setText(self.sub_link_label.text())
+
+    def _open_web_checkout(self) -> None:
+        QDesktopServices.openUrl(QUrl("https://a-z-exe.github.io/SchnellVPN/checkout.html"))

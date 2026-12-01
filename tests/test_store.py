@@ -57,6 +57,42 @@ def test_delete_profile_renumbers_the_rest(tmp_path):
     assert store.current_profile_id == 2
 
 
+def test_delete_last_profile_resets_to_empty_default(tmp_path):
+    """Deleting the only profile must fully clear configs, not silently fail."""
+    store = Store(path=tmp_path / "profiles.json")
+    profile = store.add_subscription_profile("https://a.example/sub", [_server("a")])
+
+    store.delete_profile(profile.id)
+
+    assert len(store.profiles) == 1
+    assert store.profiles[0].servers == []
+    assert store.profiles[0].subscription_urls == []
+    assert store.current_profile_id == 1
+
+
+def test_update_profile_removing_url_drops_its_servers(tmp_path):
+    """Editing a profile and removing its sub link deletes that link's servers."""
+    store = Store(path=tmp_path / "profiles.json")
+    profile = store.add_subscription_profile("https://old.example/sub", [_server("a")])
+
+    store.update_profile(profile.id, profile.name, [])
+
+    assert store.profiles[0].subscription_urls == []
+    assert store.profiles[0].servers == []
+    assert store.profiles[0].selected_server_id == 0
+
+
+def test_update_profile_keeps_manual_servers_when_url_removed(tmp_path):
+    store = Store(path=tmp_path / "profiles.json")
+    profile = store.add_subscription_profile("https://old.example/sub", [_server("a")])
+    manual = _server("manual", source="manual")
+    profile.servers.append(manual)
+
+    store.update_profile(profile.id, profile.name, [])
+
+    assert [s.name for s in store.profiles[0].servers] == ["manual"]
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions only")
 def test_profile_file_and_dir_are_private(tmp_path):
     path = tmp_path / "cfg" / "profiles.json"

@@ -131,17 +131,31 @@ class Store:
             return
         profile.name = name.strip() or profile.name
         clean_urls = [url.strip() for url in urls if url.strip()]
+        removed_urls = [u for u in profile.subscription_urls if u not in clean_urls]
         profile.subscription_urls = clean_urls
         if len(clean_urls) == 1:
             for server in profile.servers:
                 if server.source and server.source != "manual":
                     server.source = clean_urls[0]
+        # A removed subscription no longer owns its servers: drop them.
+        if removed_urls:
+            profile.servers = [
+                s for s in profile.servers if s.source not in removed_urls
+            ]
+            if profile.selected_server_id and not any(
+                s.id == profile.selected_server_id for s in profile.servers
+            ):
+                profile.selected_server_id = (
+                    profile.servers[0].id if profile.servers else 0
+                )
         self.save()
 
     def delete_profile(self, profile_id: int) -> None:
-        """Remove a profile and renumber the rest 1..n (profile 2 becomes 1)."""
-        if len(self.profiles) <= 1:
-            return
+        """Remove a profile and renumber the rest 1..n (profile 2 becomes 1).
+
+        Deleting the last profile resets the store to a single empty default
+        profile, so clearing every config always works.
+        """
         index = next(
             (i for i, p in enumerate(self.profiles) if p.id == profile_id), None
         )
@@ -150,6 +164,11 @@ class Store:
         current = self.profile
         was_current = current.id == profile_id
         self.profiles.pop(index)
+        if not self.profiles:
+            self.profiles = [Profile(1, "Profile 1")]
+            self.current_profile_id = 1
+            self.save()
+            return
         for number, profile in enumerate(self.profiles, 1):
             profile.id = number
         if was_current:

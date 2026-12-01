@@ -47,6 +47,7 @@ from ..core.selection import rank_servers
 from ..core.store import Store
 from .dialogs import (
     AboutDialog,
+    BuyDialog,
     EditProfileDialog,
     EditServerDialog,
     ImportDialog,
@@ -378,9 +379,7 @@ class MainWindow(QMainWindow):
         self.share_button = QPushButton()
         self.share_button.clicked.connect(self._share_profile)
         self.buy_button = QPushButton()
-        self.buy_button.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl(CHECKOUT_URL))
-        )
+        self.buy_button.clicked.connect(self._buy_subscription)
         for button in (
             self.add_sub_button,
             self.refresh_button,
@@ -619,6 +618,32 @@ class MainWindow(QMainWindow):
         self._populate_profiles()
         self.refresh_table()
 
+    def _buy_subscription(self) -> None:
+        """In-app purchase: pick a plan, pay with USDT, auto-import the sub link."""
+        dialog = BuyDialog(
+            self.lang,
+            default_email=self.store.get_setting("buy_email", ""),
+            resume_order_id=self.store.get_setting("buy_order", ""),
+            parent=self,
+        )
+        code = dialog.exec()
+        email = dialog.email_edit.text().strip()
+        if email:
+            self.store.set_setting("buy_email", email)
+        if code == QDialog.Accepted and dialog.result_sub_link:
+            self.store.set_setting("buy_order", "")
+            title = dialog.result_plan_title or "SchnellVPN"
+            profile = self.store.add_profile(title)
+            self.store.update_profile(profile.id, title, [dialog.result_sub_link])
+            self.store.current_profile_id = profile.id
+            self.store.save()
+            self._populate_profiles()
+            self._sync_profile_combo()
+            self._fill_profile_from_url(profile.id, dialog.result_sub_link)
+            self._set_hint(t(self.lang, "buy_paid"))
+        else:
+            self.store.set_setting("buy_order", dialog.pending_order_id)
+
     def _add_from_clipboard(self) -> None:
         """Import whatever subscription/config links are on the clipboard."""
         text = QGuiApplication.clipboard().text().strip()
@@ -676,9 +701,6 @@ class MainWindow(QMainWindow):
         self.refresh_table()
 
     def _delete_profile(self, profile_id: int) -> None:
-        if len(self.store.profiles) <= 1:
-            self._set_hint(t(self.lang, "last_profile"))
-            return
         answer = QMessageBox.question(
             self,
             t(self.lang, "delete_profile"),
@@ -792,6 +814,13 @@ class MainWindow(QMainWindow):
         profile.servers = ordered
         self.store.save()
         self.refresh_table()
+        # After reordering, the previously-selected server may have shifted
+        # position in the list but its ID stays valid; keep selection intact.
+        if self.current_server is None:
+            for srv in profile.servers:
+                if srv.id == profile.selected_server_id:
+                    self.current_server = srv
+                    break
 
     def _on_header_clicked(self, column: int) -> None:
         # Only the latency columns carry a sortable value.
@@ -1174,8 +1203,11 @@ class MainWindow(QMainWindow):
             return
         self.delays.update(results)
         self._sort_servers()
-        self._set_hint(t(self.lang, "delay_done"))
+        # Re-render state AFTER table rebuild so the delay chip gets the right
+        # visibility (it must show in idle too when a measurement exists).
+        self._render_state()
         self._refresh_metrics()
+        self._set_hint(t(self.lang, "delay_done"))
 
     # ------------------------------------------------------------------ speed
 
@@ -1874,7 +1906,14 @@ class MainWindow(QMainWindow):
             dot = "#5B6B80"
             button = t(self.lang, "connect")
             enabled = not self._busy
-            self.delay_chip.setVisible(False)
+            # Keep the latency chip visible when there are measurements even
+            # while idle; the user should be able to see results between uses.
+            server_id = self.current_server.id if self.current_server else 0
+            has_measurement = (
+                self.delays.get(server_id) is not None
+                or self.pings.get(server_id) is not None
+            )
+            self.delay_chip.setVisible(has_measurement)
             self.uptime_chip.setVisible(False)
 
         self.status_label.setText(status)
@@ -1892,8 +1931,18 @@ class MainWindow(QMainWindow):
         server = self.current_server
         if server:
             latency = self.delays.get(server.id)
-            if latency is not None:
-                self.delay_chip.setText(f"{t(self.lang, 'latency')}: {self._fmt_ms(latency)}")
+            ping = self.pings.get(server.id)
+            # Show whichever measurement is available (delay beats ping).
+            text = (
+                f"{t(self.lang, 'latency')}: {self._fmt_ms(latency)}"
+                if latency is not None
+                else (
+                    f"{t(self.lang, 'ping')}: {self._fmt_ms(ping)}"
+                    if ping is not None else None
+                )
+            )
+            if text:
+                self.delay_chip.setText(text)
                 self.delay_chip.setObjectName("chipOk" if self.state == STATE_CONNECTED else "chip")
                 self.delay_chip.style().unpolish(self.delay_chip)
                 self.delay_chip.style().polish(self.delay_chip)
