@@ -756,6 +756,7 @@ class BuyDialog(BaseDialog):
         self.status_label = QLabel(self.tr_("buy_loading"))
         self.status_label.setObjectName("hint")
         self.status_label.setWordWrap(True)
+        self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
         layout.addWidget(self.status_label)
 
         self.buy_button = QPushButton(self.tr_("buy_now"))
@@ -776,6 +777,7 @@ class BuyDialog(BaseDialog):
         self.pay_url_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.pay_url_label.setLayoutDirection(Qt.LeftToRight)
         self.pay_url_label.setWordWrap(True)
+        self.pay_url_label.setStyleSheet("font-size: 11px; color: #93C5FD; word-break: break-all;")
         pay_layout.addWidget(self.pay_url_label)
         pay_row = QHBoxLayout()
         self.open_button = QPushButton(self.tr_("buy_open"))
@@ -792,11 +794,12 @@ class BuyDialog(BaseDialog):
         # -- success panel -----------------------------------------------
         self.success_panel = QWidget()
         s_ok = QLabel(self.tr_("buy_paid"))
-        s_ok.setStyleSheet(f"color: #22C55E; font-size: 13px;")
+        s_ok.setStyleSheet(f"color: #22C55E; font-size: 14px; font-weight: 600;")
         self.sub_link_label = QLabel("")
         self.sub_link_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.sub_link_label.setLayoutDirection(Qt.LeftToRight)
         self.sub_link_label.setWordWrap(True)
+        self.sub_link_label.setStyleSheet("color: #93C5FD; font-size: 12px; word-break: break-all;")
         s_copy = QPushButton(self.tr_("copy"))
         s_copy.clicked.connect(self._copy_sub_link)
         self.import_button = QPushButton(self.tr_("buy_import"))
@@ -814,15 +817,20 @@ class BuyDialog(BaseDialog):
         self.success_panel.setVisible(False)
         layout.addWidget(self.success_panel)
 
+        layout.addStretch(1)
+
+        # -- bottom actions: always-visible cancel + conditional fallback --
         close_row = QHBoxLayout()
-        self.web_fallback = QPushButton(self.tr_("buy_fallback"))
+        self.web_fallback = QPushButton("🌐 " + self.tr_("buy_fallback"))
         self.web_fallback.clicked.connect(self._open_web_checkout)
         self.web_fallback.setVisible(False)
+        self.web_fallback.setMinimumHeight(36)
         close_row.addWidget(self.web_fallback)
         close_row.addStretch(1)
-        cancel = QPushButton(self.tr_("cancel"))
-        cancel.clicked.connect(self.reject)
-        close_row.addWidget(cancel)
+        self.cancel_button = QPushButton(self.tr_("cancel"))
+        self.cancel_button.setMinimumHeight(36)
+        self.cancel_button.clicked.connect(self.reject)
+        close_row.addWidget(self.cancel_button)
         layout.addLayout(close_row)
 
         if resume_order_id:
@@ -861,17 +869,17 @@ class BuyDialog(BaseDialog):
             self.plans_list.setCurrentRow(0)
             self.buy_button.setEnabled(True)
             self.status_label.setText(self.tr_("buy_ready"))
+            self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
         else:
             self.buy_button.setEnabled(False)
-            self.status_label.setText(self.tr_("buy_load_fail"))
-            self.web_fallback.setVisible(True)
+            self._show_error(self.tr_("buy_load_fail"))
 
     def _plans_failed(self, exc: Exception) -> None:
-        self.status_label.setText(self.tr_("buy_load_fail"))
-        self.web_fallback.setVisible(True)
+        self._show_error(f"{self.tr_('buy_load_fail')} ({exc})")
 
     def _resume(self, order_id: str) -> None:
         self.status_label.setText(self.tr_("buy_resuming"))
+        self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
         self.buy_button.setEnabled(False)
         # Always expose the web checkout fallback in case polling stalls or fails.
         self.web_fallback.setVisible(True)
@@ -909,7 +917,7 @@ class BuyDialog(BaseDialog):
 
     def _checkout_failed(self, exc: Exception) -> None:
         self.buy_button.setEnabled(True)
-        self.status_label.setText(f"{self.tr_('buy_fail')}: {exc}")
+        self._show_error(f"{self.tr_('buy_fail')}: {exc}")
 
     def _poll(self, order_id: str, resume: bool = False) -> None:
         if not resume and self._poll_task is not None:
@@ -934,14 +942,18 @@ class BuyDialog(BaseDialog):
         if status.status == "failed":
             self._stop_timers()
             self.buy_button.setEnabled(True)
-            self.status_label.setText(f"{self.tr_('buy_fail')}: {status.error or ''}".rstrip(": "))
+            self._show_error(f"{self.tr_('buy_fail')}: {status.error or ''}".rstrip(": "))
             return
         if not resume:
             self.status_label.setText(self.tr_("buy_wait"))
+            self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
 
     def _poll_failed(self, exc: Exception) -> None:
         self._poll_task = None
-        # Network hiccups while polling are transient; keep waiting.
+        # Only surface the error on resume or after repeated failures.
+        # Transient network hiccups are ignored so polling can retry.
+        if not self.web_fallback.isVisible():
+            self._show_error(f"{self.tr_('buy_wait')} ({exc})")
 
     def _stop_timers(self) -> None:
         for timer in self._timers:
@@ -952,6 +964,12 @@ class BuyDialog(BaseDialog):
         self._stop_timers()
 
     # ------------------------------------------------------------------ helpers
+
+    def _show_error(self, msg: str) -> None:
+        self.status_label.setText(f"⚠️ {msg}")
+        self.status_label.setStyleSheet("color: #FBBF24; font-size: 12px;")
+        self.buy_button.setEnabled(False)
+        self.web_fallback.setVisible(True)
 
     def _open_pay_url(self) -> None:
         text = self.pay_url_label.text()
