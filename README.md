@@ -41,6 +41,13 @@ updates from GitHub.
 نسخه‌های دسکتاپ با Python و PySide6 در پوشه‌های [`windows/`](windows/README.md) و
 [`linux/`](linux/README.md) هستند و همان هسته، فرمت لینک‌ها و تست واقعی عبور داده را دارند؛
 در لینوکس پروکسی سیستم از طریق GNOME/GSettings تنظیم می‌شود (بدون TUN).
+## 📦 Related Projects
+
+- [**BugBountyToolkit (BBT)**](https://github.com/A-z-exe/BugBountyToolkit) — Bug bounty assessment automation (v2.6.0)
+- [**dns-intel**](https://github.com/A-z-exe/dns-intel) — DNS recon & asset discovery platform (v0.3.0)
+- [**bbt-os**](https://github.com/A-z-exe/bbt-os) — Kali Linux provisioning for security workstations
+
+Privacy + Recon + Assessment = complete security workflow.
 
 ## ✨ ویژگی‌ها
 
