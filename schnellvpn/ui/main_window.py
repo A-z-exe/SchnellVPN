@@ -1064,7 +1064,10 @@ class MainWindow(QMainWindow):
         for url, servers in subscriptions:
             profile = self.store.add_subscription_profile(url, servers)
             count += len(profile.servers)
+            # Switch selection to the last imported subscription profile.
+            active_id = profile.id
         if direct:
+            # Restore the selected profile before adding direct links into it.
             self.store.current_profile_id = active_id
             count += self.store.add_servers(direct, [])
         self._populate_profiles()

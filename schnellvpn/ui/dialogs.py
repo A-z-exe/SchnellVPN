@@ -872,6 +872,9 @@ class BuyDialog(BaseDialog):
 
     def _resume(self, order_id: str) -> None:
         self.status_label.setText(self.tr_("buy_resuming"))
+        self.buy_button.setEnabled(False)
+        # Always expose the web checkout fallback in case polling stalls or fails.
+        self.web_fallback.setVisible(True)
         self._poll(order_id, resume=True)
 
     # ------------------------------------------------------------------ checkout

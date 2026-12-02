@@ -351,7 +351,8 @@ class MainActivity : ComponentActivity() {
                                 isDark = isDark,
                                 onSubLinkChange = { subLink = it },
                                 onImport = { importSubscription(scope, subLink, isInitialLogin = true) },
-                                onScanQr = { startQrScan() }
+                                onScanQr = { startQrScan() },
+                                onBuy = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) }
                             )
                         } else {
                             Column(Modifier.fillMaxSize()) {
@@ -1285,7 +1286,8 @@ fun LoginScreen(
     isDark: Boolean,
     onSubLinkChange: (String) -> Unit,
     onImport: () -> Unit,
-    onScanQr: () -> Unit
+    onScanQr: () -> Unit,
+    onBuy: () -> Unit
 ) {
     val context = LocalContext.current
     val appear = remember { Animatable(0f) }
@@ -1361,6 +1363,8 @@ fun LoginScreen(
             }
             Spacer(Modifier.height(12.dp))
             GhostButton(colors, "اسکن QR Code", onClick = onScanQr)
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton(colors, "💳 خرید اشتراک", onClick = onBuy)
         }
 
         Spacer(Modifier.height(18.dp))
