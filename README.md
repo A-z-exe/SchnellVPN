@@ -6,14 +6,14 @@
 ![Windows](https://img.shields.io/badge/platform-Windows-blue)
 ![Linux](https://img.shields.io/badge/platform-Linux-yellow)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF)
-![Version](https://img.shields.io/badge/version-1.6.8-blue)
+![Version](https://img.shields.io/badge/version-1.7.0-blue)
 
 **SchnellVPN** is a VPN client built on **Xray-core**, shipped for three platforms that share the
 same engine, link formats and honesty checks (no "connected" before data really flows):
 
 | | 🤖 **Android** (stable) | 🪟 **Windows** | 🐧 **Linux** |
 | --- | --- | --- | --- |
-| Version | **1.6.8** | **1.6.8** | **1.6.8** |
+| Version | **1.7.0** | **1.7.0** | **1.7.0** |
 | Built with | Kotlin + Jetpack Compose | Python + PySide6 | Python + PySide6 |
 | Engine | AndroidLibXrayLite | Xray-core 26.x (`xray.exe`, bundled) | Xray-core (bundled) |
 | Tunnel | TUN (VpnService) + hev-socks5-tunnel | SOCKS/HTTP + WinINET system proxy | SOCKS/HTTP + GNOME (GSettings) proxy |
@@ -41,6 +41,13 @@ updates from GitHub.
 نسخه‌های دسکتاپ با Python و PySide6 در پوشه‌های [`windows/`](windows/README.md) و
 [`linux/`](linux/README.md) هستند و همان هسته، فرمت لینک‌ها و تست واقعی عبور داده را دارند؛
 در لینوکس پروکسی سیستم از طریق GNOME/GSettings تنظیم می‌شود (بدون TUN).
+## 📦 Related Projects
+
+- [**BugBountyToolkit (BBT)**](https://github.com/A-z-exe/BugBountyToolkit) — Bug bounty assessment automation (v2.6.0)
+- [**dns-intel**](https://github.com/A-z-exe/dns-intel) — DNS recon & asset discovery platform (v0.3.0)
+- [**bbt-os**](https://github.com/A-z-exe/bbt-os) — Kali Linux provisioning for security workstations
+
+Privacy + Recon + Assessment = complete security workflow.
 
 ## ✨ ویژگی‌ها
 
