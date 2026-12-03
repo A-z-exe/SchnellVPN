@@ -16,11 +16,12 @@
   .sub { color:var(--dim); margin:0 0 24px; font-size:13px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; margin-bottom:18px; }
   label { display:block; color:var(--dim); font-size:12px; margin-bottom:6px; }
-  input { width:100%; background:#0A111B; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:11px 13px; font:inherit; outline:none; }
+  input { width:100%; background:#0A111B; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:11px 13px; font:inherit; outline:none; direction:ltr; }
   input:focus { border-color:var(--accent); }
   .plans { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-  .plan { background:#0A111B; border:1px solid var(--line); border-radius:13px; padding:16px; cursor:pointer; }
+  .plan { background:#0A111B; border:1px solid var(--line); border-radius:13px; padding:16px; cursor:pointer; transition:border-color .15s; }
   .plan.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .plan:hover { border-color:var(--accent); }
   .plan h3 { margin:0 0 4px; font-size:15px; }
   .plan .price { color:var(--amber); font-weight:bold; font-size:17px; }
   .plan .usd { color:var(--dim); font-size:11px; }
@@ -30,50 +31,79 @@
   .msg { font-size:12px; margin-top:10px; min-height:18px; }
   .err { color:#F87171; }
   .ok { color:#34D399; }
+  .warn { color:var(--amber); }
   .hidden { display:none; }
-  code { direction:ltr; display:block; background:#0A111B; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--accent); word-break:break-all; margin-top:10px; }
+  code { direction:ltr; display:block; background:#0A111B; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--accent); word-break:break-all; margin-top:10px; font-size:13px; }
   .small { color:var(--dim); font-size:11px; }
+  .bot-link { display:inline-flex; align-items:center; gap:6px; background:#1A2533; border:1px solid var(--line); border-radius:10px; padding:10px 16px; color:var(--accent); text-decoration:none; font-size:13px; margin-top:12px; transition:background .15s; }
+  .bot-link:hover { background:#243447; }
+  .channels { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+  .channel-btn { display:inline-flex; align-items:center; gap:6px; background:#1A2533; border:1px solid var(--line); border-radius:10px; padding:9px 14px; color:var(--text); text-decoration:none; font-size:12px; transition:background .15s; }
+  .channel-btn:hover { background:#243447; }
+  .footer { margin-top:28px; padding-top:18px; border-top:1px solid var(--line); }
   @media (max-width:640px) { .plans { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="brand"><b>SchnellVPN</b><span class="tag">خرید اشتراک · USDT (TRC20)</span></div>
+  <div class="brand"><b>SchnellVPN</b><span class="tag">\u062e\u0631\u06cc\u062f \u0627\u0634\u062a\u0631\u0627\u06a9 \u00b7 USDT (TRC20)</span></div>
 
   <div id="buy">
-    <h1>خرید اشتراک</h1>
-    <p class="sub">ایمیل خود را وارد کنید، پلن را انتخاب کنید و با ارز دیجیتال پرداخت کنید. اشتراک بلافاصله بعد از پرداخت ساخته میشود.</p>
+    <h1>\u062e\u0631\u06cc\u062f \u0627\u0634\u062a\u0631\u0627\u06a9</h1>
+    <p class="sub">\u0627\u06cc\u0645\u06cc\u0644 \u062e\u0648\u062f \u0631\u0627 \u0648\u0627\u0631\u062f \u06a9\u0646\u06cc\u062f\u060c \u067e\u0644\u0646 \u0631\u0627 \u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u0646\u06cc\u062f \u0648 \u0628\u0627 \u0627\u0631\u0632 \u062f\u06cc\u062c\u06cc\u062a\u0627\u0644 \u067e\u0631\u062f\u0627\u062e\u062a \u06a9\u0646\u06cc\u062f. \u0627\u0634\u062a\u0631\u0627\u06a9 \u0628\u0644\u0627\u0641\u0627\u0635\u0644\u0647 \u067e\u0633 \u0627\u0632 \u067e\u0631\u062f\u0627\u062e\u062a \u0633\u0627\u062e\u062a\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f.</p>
+    <p class="small" style="color:var(--amber);margin-top:-12px;margin-bottom:18px;">\ud83d\udce7 \u0627\u06cc\u0645\u06cc\u0644 \u0641\u0642\u0637 \u0628\u0631\u0627\u06cc \u0627\u0631\u0633\u0627\u0644 \u0644\u06cc\u0646\u06a9 \u0627\u0634\u062a\u0631\u0627\u06a9 \u0648 \u062a\u0627\u0631\u06cc\u062e\u0686\u0647\u200c\u06af\u0630\u0627\u0631\u06cc \u0644\u0632\u0648\u0645 \u0627\u0633\u062a.</p>
     <div class="card">
-      <label for="email">ایمیل</label>
-      <input id="email" type="email" placeholder="you@example.com" dir="ltr">
+      <label for="email">\u0627\u06cc\u0645\u06cc\u0644</label>
+      <input id="email" type="email" placeholder="you@example.com">
     </div>
     <div class="card">
-      <label>انتخاب پلن</label>
+      <label>\u0627\u0646\u062a\u062e\u0627\u0628 \u067e\u0644\u0646</label>
       <div class="plans" id="plans"></div>
-      <button class="pay" id="pay">پرداخت با USDT</button>
+      <button class="pay" id="pay">\u067e\u0631\u062f\u0627\u062e\u062a \u0628\u0627 USDT (\u062a\u0631\u0648\u0646)</button>
       <div class="msg" id="msg"></div>
+      <a class="bot-link" href="https://t.me/SchnellVPN_Support_bot" target="_blank" rel="noopener">\
+        \u2705 \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u062f\u0631 \u0631\u0627\u0628\u0637 \u0628\u0627 \u0628\u0648\u062a \u062a\u0644\u06af\u0631\u0627\u0645 &nbsp;\u2190\uFE0F
+      </a>
     </div>
   </div>
 
   <div id="waiting" class="hidden">
     <div class="card">
-      <h1>در انتظار پرداخت…</h1>
-      <p class="sub">پس از پرداخت، این صفحه بهطور خودکار اشتراک شما را نمایش میدهد. میتوانید این صفحه را باز نگه دارید.</p>
-      <button class="pay" id="check">بررسی مجدد پرداخت</button>
+      <h1>\u062f\u0631 \u0627\u0646\u062a\u0638\u0627\u0631 \u067e\u0631\u062f\u0627\u062e\u062a\u2026</h1>
+      <p class="sub">\u067e\u0633 \u0627\u0632 \u067e\u0631\u062f\u0627\u062e\u062a\u060c \u0627\u06cc\u0646 \u0635\u0641\u062d\u0647 \u0628\u0647\u0637\u0648\u0631 \u062e\u0648\u062f\u06a9\u0627\u0631 \u0627\u0634\u062a\u0631\u0627\u06a9 \u0634\u0645\u0627 \u0631\u0627 \u0646\u0645\u0627\u06cc\u0634 \u0645\u06cc\u062f\u0647\u062f. \u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u06cc\u062f \u0627\u06cc\u0646 \u0635\u0641\u062d\u0647 \u0631\u0627 \u0628\u0627\u0632 \u06af\u0634\u0627\u06cc\u06cc\u062f.</p>
+      <button class="pay" id="check">\u0628\u0631\u0631\u0633\u06cc \u0645\u062c\u062f\u062f \u067e\u0631\u062f\u0627\u062e\u062a</button>
       <div class="msg" id="wmsg"></div>
+      <a class="bot-link" href="https://t.me/SchnellVPN_Support_bot" target="_blank" rel="noopener">\
+        \u2753 \u0627\u0631\u062a\u0628\u0627\u0637 \u0628\u0627 \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc &nbsp;\u2190\uFE0F
+      </a>
     </div>
   </div>
 
   <div id="done" class="hidden">
     <div class="card">
-      <h1 class="ok">پرداخت موفق ✅</h1>
-      <p class="sub">اشتراک شما آماده است.</p>
-      <label>لینک اشتراک</label>
+      <h1 class="ok">\u067e\u0631\u062f\u0627\u062e\u062a \u0645\u0648\u0641\u0642 \u2705</h1>
+      <p class="sub">\u0627\u0634\u062a\u0631\u0627\u06a9 \u0634\u0645\u0627 \u0622\u0645\u0627\u062f\u0647 \u0627\u0633\u062a.</p>
+      <label>\u0644\u06cc\u0646\u06a9 \u0627\u0634\u062a\u0631\u0627\u06a9</label>
       <code id="sublink"></code>
-      <button class="pay" id="copy">کپی لینک</button>
+      <button class="pay" id="copy">\u06a9\u067e\u06cc \u0644\u06cc\u0646\u06a9</button>
       <div class="msg" id="dmsg"></div>
       <p class="small" id="emailline"></p>
+      <a class="bot-link" href="https://t.me/SchnellVPN_Support_bot" target="_blank" rel="noopener">\
+        \ud83d\udca1 \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u062f\u0631 \u0631\u0627\u0628\u0637 \u0628\u0627 \u0628\u0648\u062a &nbsp;\u2190\uFE0F
+      </a>
     </div>
+  </div>
+
+  <div class="footer">
+    <div class="channels">
+      <a class="channel-btn" href="https://t.me/SchnellVPN" target="_blank" rel="noopener">\
+        \ud83d\udce2 \u06a9\u0627\u0646\u0627\u0644 \u062a\u0644\u06af\u0631\u0627\u0645 \u0645\u0627
+      </a>
+      <a class="channel-btn" href="https://t.me/SchnellVPN_Support_bot" target="_blank" rel="noopener">\
+        \u2705 \u0628\u0648\u062a \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc
+      </a>
+    </div>
+    <p class="small" style="margin-top:14px;">\u062f\u0631 \u0635\u0648\u0631\u062a \u0645\u0634\u06a9\u0644 \u062f\u0631 \u067e\u0631\u062f\u0627\u062e\u062a\u060c \u0644\u0637\u0641\u0627\u064b \u0628\u0627 \u0628\u0648\u062a \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u0627\u0631\u062a\u0628\u0627\u0637 \u0642\u0628\u0648\u0644 \u06a9\u0646\u06cc\u062f.</p>
   </div>
 </div>
 
@@ -91,7 +121,7 @@ function renderPlans() {
     const div = document.createElement("div");
     div.className = "plan" + (selected === p.id ? " sel" : "");
     const fa = p.name_fa || p.name_en;
-    div.innerHTML = `<h3>${esc(fa)}</h3><div class="price">${fmt(p.price_toman)} تومان</div><div class="usd">≈ ${p.price_usdt} USDT</div>`;
+    div.innerHTML = `<h3>${esc(fa)}</h3><div class="price">${fmt(p.price_toman)} \u062a\u0648\u0645\u0627\u0646</div><div class="usd">\u2248 ${p.price_usdt} USDT</div>`;
     div.onclick = () => { selected = p.id; renderPlans(); };
     box.appendChild(div);
   });
@@ -102,27 +132,38 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({"&":"&
 async function load() {
   try {
     const r = await fetch(API + "/billing/plans");
+    if (!r.ok) throw new Error("server_error");
     const d = await r.json();
     plans = d.plans || [];
     if (plans.length) { selected = plans[0].id; renderPlans(); }
+    else msg("msg", "\u0647\u06cc\u0686 \u067e\u0644\u0646\u06cc \u062f\u0631\u062c\u0627\u0628 \u0646\u06cc\u0633\u062a.", "err");
   } catch (e) {
-    msg("msg", "خطا در ارتباط با سرور", "err");
+    msg("msg", "\u0627\u0631\u062a\u0628\u0627\u0637 \u0628\u0627 \u0635\u0641\u062d\u0647 \u067e\u0631\u062f\u0627\u062e\u062a \u0642\u0637\u0639 \u0634\u062f. \u0644\u0637\u0641\u0627\u064b \u0628\u0627 \u0628\u0648\u062a \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u0627\u0631\u062a\u0628\u0627\u0637 \u062f\u0627\u0631\u06cc\u062f.", "err");
   }
 }
 
 $("pay").onclick = async () => {
   const email = $("email").value.trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg("msg", "ایمیل معتبر وارد کنید", "err");
-  if (!selected) return msg("msg", "یک پلن انتخاب کنید", "err");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg("msg", "\u0627\u06cc\u0645\u06cc\u0644 \u0645\u0639\u062a\u0628\u0631 \u0648\u0627\u0631\u062f \u06a9\u0646\u06cc\u062f", "err");
+  if (!selected) return msg("msg", "\u06cc\u06a9 \u067e\u0644\u0646 \u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u0646\u06cc\u062f", "err");
   $("pay").disabled = true;
-  msg("msg", "در حال ساخت فاکتور…");
+  msg("msg", "\u062f\u0631 \u062d\u0627\u0644 \u0633\u0627\u062e\u062a \u0641\u0627\u06a9\u062a\u0648\u0631\u2026");
   try {
     const r = await fetch(API + "/billing/checkout", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, plan_id: selected }),
     });
-    const d = await r.json();
-    if (!r.ok || !d.pay_url) throw new Error(d.error || "خطا");
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.pay_url) {
+      const err = d.error || "unknown";
+      if (err.includes("gateway") || err.includes("configured") || err.includes("UNAUTHORIZED")) {
+        msg("msg", "\u062e\u062f\u0645\u062a \u067e\u0631\u062f\u0627\u062e\u062a \u0645\u0648\u0642\u062a\u0627\u064b \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a. \u0644\u0637\u0641\u0627\u064b \u0645\u0633\u062a\u0642\u06cc\u0645\u0627\u064b \u0627\u0632 \u0628\u0648\u062a \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u0627\u0633\u062a\u0641\u0627\u062f\u0647 \u06a9\u0646\u06cc\u062f.", "err");
+      } else {
+        msg("msg", "\u0627\u0633\u062a\u062e\u0631\u0627\u062c \u0641\u0627\u06a9\u062a\u0648\u0631 \u0645\u0639\u0644\u0648\u0644 \u0634\u062f: " + esc(err), "err");
+      }
+      $("pay").disabled = false;
+      return;
+    }
     orderId = d.order_id;
     history.replaceState(null, "", "?order=" + encodeURIComponent(orderId));
     $("buy").classList.add("hidden");
@@ -130,7 +171,7 @@ $("pay").onclick = async () => {
     window.open(d.pay_url, "_blank");
     poll();
   } catch (e) {
-    msg("msg", e.message || "خطا در ساخت فاکتور", "err");
+    msg("msg", "\u0627\u0631\u062a\u0628\u0627\u0637 \u0642\u0637\u0639 \u0634\u062f. \u0644\u0637\u0641\u0627\u064b \u0628\u0627 \u0628\u0648\u062a \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u0627\u0631\u062a\u0628\u0627\u0637 \u062f\u0627\u0631\u06cc\u062f.", "err");
     $("pay").disabled = false;
   }
 };
@@ -139,29 +180,29 @@ async function poll() {
   if (!orderId) return;
   try {
     const r = await fetch(API + "/billing/status?id=" + encodeURIComponent(orderId));
-    const d = await r.json();
+    const d = await r.json().catch(() => ({}));
     if (d.status === "paid") {
       if (pollTimer) clearInterval(pollTimer);
       $("waiting").classList.add("hidden");
       $("done").classList.remove("hidden");
       $("sublink").textContent = d.sub_link || "";
-      $("emailline").textContent = "نام کاربری: " + (d.username || "-");
+      $("emailline").textContent = "\u0646\u0627\u0645 \u06a9\u0627\u0631\u0628\u06cc: " + (d.username || "-");
       return true;
     }
     if (d.status === "failed") {
-      msg("wmsg", "ساخت اشتراک ناموفق بود، لطفاً مجدداً تلاش کنید", "err");
+      msg("wmsg", "\u0633\u0627\u062e\u062a \u0627\u0634\u062a\u0631\u0627\u06a9 \u0645\u0634\u06a9\u0648\u06a9 \u0628\u0648\u062f. \u0644\u0637\u0641\u0627\u064b \u0628\u0627 \u0628\u0648\u062a \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u0627\u0631\u062a\u0628\u0627\u0637 \u062f\u0627\u0631\u06cc\u062f.", "err");
       return true;
     }
-    msg("wmsg", "در انتظار پرداخت…");
-  } catch (e) { msg("wmsg", "اتصال موقتاً برقرار نشد، دوباره تلاش میشود"); }
+    msg("wmsg", "\u062f\u0631 \u0627\u0646\u062a\u0638\u0627\u0631 \u067e\u0631\u062f\u0627\u062e\u062a\u2026");
+  } catch (e) { msg("wmsg", "\u0627\u062a\u0635\u0627\u0644 \u0645\u0648\u0642\u062a\u0627\u064b\u064b \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062f\u060c \u062f\u0648\u0628\u0627\u0631\u0647 \u062a\u0644\u0627\u0634 \u0645\u06cc\u200c\u0634\u0648\u062f\u2026"); }
   return false;
 }
 
 $("check").onclick = () => poll();
 $("copy").onclick = async () => {
   const text = $("sublink").textContent;
-  try { await navigator.clipboard.writeText(text); msg("dmsg", "کپی شد", "ok"); }
-  catch { msg("dmsg", "کپی نشد، لینک رو دستی انتخاب کن", "err"); }
+  try { await navigator.clipboard.writeText(text); msg("dmsg", "\u06a9\u067e\u06cc \u0634\u062f", "ok"); }
+  catch { msg("dmsg", "\u06a9\u067e\u06cc \u0646\u0634\u062f\u060c \u0644\u06cc\u0646\u06a9 \u0631\u0627 \u062f\u0633\u062a\u06cc \u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u0646\u06cc\u062f", "err"); }
 };
 
 const fromUrl = new URLSearchParams(location.search).get("order");

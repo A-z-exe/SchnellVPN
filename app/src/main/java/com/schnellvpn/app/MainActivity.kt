@@ -86,6 +86,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 const val CHECKOUT_URL = "https://a-z-exe.github.io/SchnellVPN/checkout.html"
+const val BOT_URL = "https://t.me/SchnellVPN_Support_bot"
+const val CHANNEL_URL = "https://t.me/SchnellVPN"
 
 // ---------------- رنگ‌ها (همون توکن‌های طراحی HTML قبلی) ----------------
 data class AppColors(
@@ -1365,6 +1367,22 @@ fun LoginScreen(
             GhostButton(colors, "اسکن QR Code", onClick = onScanQr)
             Spacer(Modifier.height(12.dp))
             PrimaryButton(colors, "💳 خرید اشتراک", onClick = onBuy)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text("مشکل در پرداخت؟ ", color = colors.textDim, fontSize = 11.sp)
+                Text(
+                    "🤖 پشتیبانی تلگرام",
+                    color = colors.teal,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL)))
+                    }
+                )
+            }
         }
 
         Spacer(Modifier.height(18.dp))
@@ -1376,7 +1394,21 @@ fun LoginScreen(
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SchnellVPN"))
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(CHANNEL_URL))
+                    context.startActivity(intent)
+                }
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Row {
+            Text("یا مستقیم به ", color = colors.textDim, fontSize = 12.5.sp)
+            Text(
+                "@SchnellVPN_Support_bot",
+                color = colors.teal,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL))
                     context.startActivity(intent)
                 }
             )
