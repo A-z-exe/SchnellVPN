@@ -61,18 +61,15 @@ object XrayConfigBuilder {
             put(JSONObject().apply { put("protocol", "blackhole"); put("tag", "BLOCK") })
         })
 
-        root.put("dns", JSONObject().put("servers", JSONArray().put("1.1.1.1").put("8.8.8.8")))
+        root.put("dns", JSONObject().put("servers", JSONArray().apply {
+            put("1.1.1.1")   // Cloudflare primary
+            put("8.8.8.8")   // Google primary
+            put("9.9.9.9")   // Quad9 fallback — useful when Cloudflare is DPI-blocked (Iran)
+            put("1.0.0.1")   // Cloudflare secondary
+        }))
 
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "AsIs")
-            // بستن QUIC/UDP 443 تا اپ‌هایی مثل اینستاگرام به TCP/TLS برگردند
-            // (در برخی شبکه‌ها/سرورها UDP به‌درستی عبور نمی‌کند)
-            put("rules", JSONArray().put(JSONObject().apply {
-                put("type", "field")
-                put("network", "udp")
-                put("port", "443")
-                put("outboundTag", "BLOCK")
-            }))
         })
 
         return root.toString(2)
@@ -134,7 +131,9 @@ object XrayConfigBuilder {
             put("log", JSONObject().put("loglevel", "warning"))
             put("inbounds", inbounds)
             put("outbounds", outbounds)
-            put("dns", JSONObject().put("servers", JSONArray().put("1.1.1.1").put("8.8.8.8")))
+            put("dns", JSONObject().put("servers", JSONArray().apply {
+                put("1.1.1.1"); put("8.8.8.8"); put("9.9.9.9"); put("1.0.0.1")
+            }))
             put("routing", JSONObject().apply {
                 put("domainStrategy", "AsIs")
                 put("rules", rules)

@@ -68,7 +68,7 @@ object HevBridge {
             tunnel:
               mtu: $mtu
               ipv4: $ipv4
-              ipv6: '$ipv6'
+              ipv6: $ipv6
             socks5:
               port: $socksPort
               address: 127.0.0.1
