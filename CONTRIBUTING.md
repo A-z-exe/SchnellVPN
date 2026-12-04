@@ -41,7 +41,7 @@
 - `test: ...` — اضافه کردن یا تغییر تست
 - `docs: ...` — تغییر در مستندات
 
-مثال: `fix: v1.7.0 - resolve ping colour regression`
+مثال: `fix: v1.7.1 - resolve ping colour regression`
 
 ## ۵. نرم‌افزارهای مورد نیاز برایBuild محلی
 
@@ -126,7 +126,7 @@ Use these prefixes:
 - `test: ...` — add or change tests
 - `docs: ...` — documentation changes
 
-Example: `fix: v1.7.0 - resolve ping colour regression`
+Example: `fix: v1.7.1 - resolve ping colour regression`
 
 ## 5. Local build requirements
 
