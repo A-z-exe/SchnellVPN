@@ -198,6 +198,7 @@ async function poll() {
       return true;
     }
     if (d.status === "failed") {
+      if (pollTimer) clearInterval(pollTimer);
       msg("wmsg", "ساخت اشتراک با خطا مواجه شد. لطفاً با پشتیبانی در تلگرام در تماس باشید.", "err");
       return true;
     }
