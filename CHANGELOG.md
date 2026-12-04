@@ -1,5 +1,20 @@
 # تغییرات SchnellVPN
 
+## v1.7.1 — 2026-12-04
+
+**فیکس‌های اتصال + سیستم دیباگ:**
+
+- **`tcpFastOpen` حذف شد:** اکثر سرورهای Xray TFO را پشتیبانی نمی‌کنند؛ این باعث drop silently شدن کانکشن می‌شد.
+- **`rejectUnknownDest: false` روی SOCKS inbound:** پیش‌تر Xray دامنه‌های ناشناخته‌ای که TUN می‌فرستاد را reject می‌کرد → «اتصال شد ولی داده رد نمی‌شود».
+- **`allowInsecure` از لینک:** لینک‌های `&allowInsecure=1` (مثلاً self-signed cert) دیگر hardcoded `false` نبودند.
+- **سیستم دیانوستیک جدید:** Settings ← 🔧 Diagnostics ← Collect → گزارش کامل (config Xray، log callbackها، stats تونل، نسخه، دستگاه) قابل share به Telegram/clipboard.
+- **۳ تست جدید** برای `rejectUnknownDest`، `allowInsecure=1`، و `allowInsecure` default.
+
+### نسخه
+- اندروید: `versionCode = 27` / `versionName = "1.7.1"`
+
+---
+
 ## v1.7.0 — 2026-12-03
 
 **فیکس‌های حیاتی اتصال (انگار کاربران نمیتونن وصل بشن ولی v2rayNG میشه):**

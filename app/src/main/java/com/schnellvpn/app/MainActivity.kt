@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
     private var showHotspotInfo by mutableStateOf(false)
     private var hotspotIps by mutableStateOf<List<String>>(emptyList())
     private var pendingNotices by mutableStateOf<List<AppNotice>>(emptyList())
+    private var showDebug by mutableStateOf(false)
 
     // پروفایل‌های مستقل (پروفایل ۱، ۲، ۳ …) — هر کدام سرورها و اشتراک خودش را دارد
     private val profiles = mutableStateListOf<ServerProfile>()
@@ -543,7 +544,8 @@ class MainActivity : ComponentActivity() {
                                                 selectedServerId = -1
                                                 loggedIn = false
                                                 currentTab = Tab.HOME
-                                            }
+                                            },
+                                            onOpenDebug = { showDebug = true }
                                         )
                                     }
                                     }
@@ -609,6 +611,15 @@ class MainActivity : ComponentActivity() {
                                 ips = hotspotIps,
                                 port = 10809,
                                 onDismiss = { showHotspotInfo = false }
+                            )
+                        }
+
+                        if (showDebug) {
+                            DebugScreen(
+                                colors = colors,
+                                isDark = isDark,
+                                glass = glass,
+                                onBack = { showDebug = false }
                             )
                         }
 
@@ -2000,7 +2011,8 @@ fun SettingsScreen(
     activeProfileId: Int,
     onSwitchProfile: (Int) -> Unit,
     onDeleteProfile: (Int) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onOpenDebug: () -> Unit
 ) {
     val context = LocalContext.current
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -2150,6 +2162,17 @@ fun SettingsScreen(
         ) {
             Text("ارتباط با پشتیبانی", color = colors.textDim, fontSize = 12.5.sp)
             Text("t.me/SchnellVPN", color = colors.amber, fontSize = 12.5.sp)
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+                .clickable { onOpenDebug() },
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("🔧 Diagnostics", color = colors.textDim, fontSize = 12.5.sp)
+            Text("گزارش دیباگ", color = colors.teal, fontSize = 12.5.sp)
         }
 
         Spacer(Modifier.height(24.dp))

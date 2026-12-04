@@ -3,6 +3,7 @@ package com.schnellvpn.app
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Shared VPN state between Service and UI.
@@ -23,6 +24,15 @@ object VpnStatus {
     val tunnelLatencyMs = mutableStateOf(0)
     /** لینک سروری که همین حالا استفاده می‌شود (برای همگام‌سازی UI با سوئیچ خودکار) */
     val currentServerLink = mutableStateOf<String?>(null)
+
+    /**
+     * The most recent Xray config JSON that was generated and fed to Xray-core.
+     * Stored atomically (not Compose state) to avoid re-rendering the entire UI.
+     */
+    private val lastConfigRef = AtomicReference<String?>(null)
+
+    fun setLastXrayConfig(config: String?) { lastConfigRef.set(config) }
+    fun lastXrayConfig(): String? = lastConfigRef.get()
 
     /** Resets counters/state. Deliberately keeps lastError so the UI can still show why we stopped. */
     fun reset() {

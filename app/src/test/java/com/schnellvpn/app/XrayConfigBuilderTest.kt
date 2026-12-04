@@ -318,11 +318,11 @@ class XrayConfigBuilderTest {
     }
 
     @Test
-    fun tcpTransportsEnableFastOpen() {
+    fun tcpTransportsEnableNoDelay() {
         val ss = XrayConfigBuilder.parseOutbound("vless://$uuid@example.com:443?type=tcp#t")
             .getJSONObject("streamSettings")
         val sockopt = ss.getJSONObject("sockopt")
-        assertTrue(sockopt.getBoolean("tcpFastOpen"))
+        assertFalse(sockopt.has("tcpFastOpen"))
         assertTrue(sockopt.getBoolean("tcpNoDelay"))
     }
 
@@ -346,5 +346,36 @@ class XrayConfigBuilderTest {
             "s.example.com" to 1080,
             XrayConfigBuilder.endpointOf("socks://s.example.com:1080")
         )
+    }
+
+    @Test
+    fun socksInboundDisallowsUnknownDestByDefault() {
+        val config = XrayConfigBuilder.buildConfig("vless://$uuid@example.com:443#t")
+        val inbounds = JSONObject(config).getJSONArray("inbounds")
+        val socks = inbounds.getJSONObject(0)
+        val settings = socks.getJSONObject("settings")
+        assertFalse(settings.getBoolean("rejectUnknownDest"))
+    }
+
+    @Test
+    fun tlsAllowsInsecureWhenParamSet() {
+        val config = XrayConfigBuilder.buildConfig(
+            "vless://$uuid@example.com:443?type=tcp&security=tls&allowInsecure=1#t"
+        )
+        val outbounds = JSONObject(config).getJSONArray("outbounds")
+        val proxy = outbounds.getJSONObject(0)
+        val tls = proxy.getJSONObject("streamSettings").getJSONObject("tlsSettings")
+        assertTrue(tls.getBoolean("allowInsecure"))
+    }
+
+    @Test
+    fun tlsDisallowsInsecureByDefault() {
+        val config = XrayConfigBuilder.buildConfig(
+            "vless://$uuid@example.com:443?type=tcp&security=tls#t"
+        )
+        val outbounds = JSONObject(config).getJSONArray("outbounds")
+        val proxy = outbounds.getJSONObject(0)
+        val tls = proxy.getJSONObject("streamSettings").getJSONObject("tlsSettings")
+        assertFalse(tls.getBoolean("allowInsecure"))
     }
 }

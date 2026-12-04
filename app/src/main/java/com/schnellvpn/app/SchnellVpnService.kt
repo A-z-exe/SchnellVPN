@@ -155,6 +155,9 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                     link, SOCKS_PORT,
                     if (hotspotShare) HOTSPOT_HTTP_PORT else 0
                 )
+                VpnStatus.setLastXrayConfig(config)
+                XrayLogBuffer.clear()
+                XrayLogBuffer.record("connect", "hotspot=$hotspotShare")
 
                 // 2. Xray environment
                 try {
@@ -431,10 +434,20 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     }
 
     // ========== CoreCallbackHandler ==========
-    override fun startup(): Long { Log.d(TAG, "Xray callback: startup"); return 0 }
-    override fun shutdown(): Long { Log.d(TAG, "Xray callback: shutdown"); return 0 }
+    override fun startup(): Long {
+        Log.d(TAG, "Xray callback: startup")
+        XrayLogBuffer.record("xray", "startup")
+        return 0
+    }
+    override fun shutdown(): Long {
+        Log.d(TAG, "Xray callback: shutdown")
+        XrayLogBuffer.record("xray", "shutdown")
+        return 0
+    }
     override fun onEmitStatus(code: Long, message: String?): Long {
-        Log.d(TAG, "Xray status [$code]: $message"); return 0
+        Log.d(TAG, "Xray status [$code]: $message")
+        XrayLogBuffer.record("xray-status[$code]", message ?: "")
+        return 0
     }
 
     // ========== Notification ==========

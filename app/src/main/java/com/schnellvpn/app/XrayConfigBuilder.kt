@@ -32,6 +32,7 @@ object XrayConfigBuilder {
             })
             put("settings", JSONObject().apply {
                 put("auth", "noauth"); put("udp", true); put("allowTransparent", false)
+                put("rejectUnknownDest", false)
             })
         })
 
@@ -351,7 +352,7 @@ object XrayConfigBuilder {
             when (security) {
                 "tls" -> put("tlsSettings", JSONObject().apply {
                     put("serverName", p["sni"] ?: host.ifEmpty { address })
-                    put("allowInsecure", false)
+                    put("allowInsecure", p["allowInsecure"]?.let { it == "1" || it == "true" || it == "yes" } ?: false)
                     put("fingerprint", p["fp"] ?: "chrome")
                     p["alpn"]?.takeIf { it.isNotBlank() }?.let { a ->
                         put("alpn", JSONArray().apply { a.split(",").forEach { put(it.trim()) } })
@@ -372,11 +373,9 @@ object XrayConfigBuilder {
                 else -> throw IllegalArgumentException("Unsupported security: $security")
             }
 
-            // TFO saves a full round trip on every new connection (less mobile data
-            // and radio time); kcp is UDP, so it does not apply there.
+            // kcp is UDP, so it does not apply there.
             if (network != "kcp") {
                 put("sockopt", JSONObject().apply {
-                    put("tcpFastOpen", true)
                     put("tcpNoDelay", true)
                 })
             }
