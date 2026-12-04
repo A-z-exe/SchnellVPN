@@ -1,6 +1,6 @@
 """In-app subscription storefront client.
 
-Talks to the Cloudflare billing worker: fetch plans, open a Crypto Pay
+Talks to the Cloudflare billing worker: fetch plans, open a NOWPayments
 invoice, poll the order until paid, then hand the subscription link back to
 the caller for import.
 

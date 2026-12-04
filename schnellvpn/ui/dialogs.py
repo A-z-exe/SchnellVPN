@@ -706,9 +706,9 @@ class _BgTask(QObject):
 
 
 class BuyDialog(BaseDialog):
-    """In-app storefront: pick a plan, pay with USDT, get the sub link.
+    """In-app storefront: pick a plan, pay with crypto, get the sub link.
 
-    The dialog polls the billing worker while the customer pays (Crypto Pay
+    The dialog polls the billing worker while the customer pays (NOWPayments
     invoice), and hands the fresh subscription link back to the caller when
     the order is settled. If plans cannot be fetched, it degrades to opening
     the web checkout page.
@@ -859,7 +859,7 @@ class BuyDialog(BaseDialog):
         self._plans = plans
         self.plans_list.clear()
         for plan in plans:
-            price = f"{plan.price_usdt:g} USDT"
+            price = f"{plan.price_usdt:g} USD"
             if plan.price_toman:
                 price += f" ({plan.price_toman:,} {self.tr_('buy_toman')})"
             item = QListWidgetItem(f"{plan.title(self.lang)}  ·  {plan.subtitle(self.lang)}  ·  {price}")

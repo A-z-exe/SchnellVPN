@@ -619,7 +619,7 @@ class MainWindow(QMainWindow):
         self.refresh_table()
 
     def _buy_subscription(self) -> None:
-        """In-app purchase: pick a plan, pay with USDT, auto-import the sub link."""
+        """In-app purchase: pick a plan, pay with crypto, auto-import the sub link."""
         dialog = BuyDialog(
             self.lang,
             default_email=self.store.get_setting("buy_email", ""),
