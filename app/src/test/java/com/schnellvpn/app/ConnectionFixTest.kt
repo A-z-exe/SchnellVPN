@@ -24,7 +24,7 @@ class ConnectionFixTest {
         // HevBridge.writeConfig generates a YAML file; the ipv6 line must not wrap
         // the address in single quotes — that produces the literal string "'fd00::2'"
         // which the tunnel parser rejects on some Android versions.
-        val confDir = java.io.File.createTempDirectory("hev_test").also {
+        val confDir = java.nio.file.Files.createTempDirectory("hev_test").toFile().also {
             it.deleteOnExit()
         }
         val yamlPath = HevBridge.writeConfig(confDir, 10808, 1500, "10.0.0.2", "fd00::2").absolutePath
@@ -58,7 +58,7 @@ class ConnectionFixTest {
         // and any server that serves real content over UDP/443.
         val link = "vless://$uuid@example.com:443?type=tcp&security=reality&pbk=KEY&sni=s.example.com#r"
         val config = JSONObject(XrayConfigBuilder.buildConfig(link))
-        val rules = config.optJSONArray("routing")?.optJSONArray("rules")
+        val rules = config.optJSONObject("routing")?.optJSONArray("rules")
         // No rules should have network=udp AND port=443 AND outboundTag=BLOCK
         val blockingRules = (rules ?: JSONArray()).let { arr ->
             var count = 0

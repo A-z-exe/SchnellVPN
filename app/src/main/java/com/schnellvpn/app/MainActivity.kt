@@ -355,7 +355,7 @@ class MainActivity : ComponentActivity() {
                                 onSubLinkChange = { subLink = it },
                                 onImport = { importSubscription(scope, subLink, isInitialLogin = true) },
                                 onScanQr = { startQrScan() },
-                                onBuy = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) }
+                                onBuy = { this@MainActivity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) }
                             )
                         } else {
                             Column(Modifier.fillMaxSize()) {
@@ -1390,7 +1390,7 @@ fun LoginScreen(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL)))
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL)))
                     }
                 )
             }

@@ -1060,16 +1060,24 @@ class MainWindow(QMainWindow):
     ) -> None:
         subscriptions, direct = result
         active_id = self.store.current_profile_id
+        first_sub_id: Optional[int] = None
         count = 0
         for url, servers in subscriptions:
             profile = self.store.add_subscription_profile(url, servers)
+            if first_sub_id is None:
+                first_sub_id = profile.id
             count += len(profile.servers)
             # Switch selection to the last imported subscription profile.
             active_id = profile.id
         if direct:
-            # Restore the selected profile before adding direct links into it.
-            self.store.current_profile_id = active_id
+            # Direct links join the first subscription's profile (Android parity),
+            # then restore the selection to the last imported subscription.
+            self.store.current_profile_id = (
+                first_sub_id if first_sub_id is not None else active_id
+            )
             count += self.store.add_servers(direct, [])
+            self.store.current_profile_id = active_id
+            self.store.save()
         self._populate_profiles()
         self._log(f"imported {count} servers into {len(subscriptions) or 1} profile(s)")
         self._set_hint(t(self.lang, "import_ok", count=count))

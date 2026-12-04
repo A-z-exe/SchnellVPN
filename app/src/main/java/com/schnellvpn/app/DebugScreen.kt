@@ -103,7 +103,7 @@ fun DebugScreen(
         }
 
         if (reportText != null) {
-            val text = reportText
+            val text = reportText ?: ""
             Spacer(Modifier.height(14.dp))
 
             // Share + Copy buttons
@@ -135,7 +135,7 @@ fun DebugScreen(
                         .clickable {
                             context.getSystemService(android.content.ClipboardManager::class.java)?.let {
                                 val clip = android.content.ClipData.newPlainText("schnellvpn_debug", text)
-                                it.primaryClip = clip
+                                it.setPrimaryClip(clip)
                             }
                             copied = true
                         }
