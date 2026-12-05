@@ -5,6 +5,7 @@
       "id": "update-to-1-7-8-2026",
       "level": "warning",
       "platforms": ["windows", "linux", "android"],
+      "min_version": "1.5.3",
       "max_version": "1.7.7",
       "update": true,
       "title": {
