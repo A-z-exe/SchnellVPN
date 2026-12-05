@@ -18,6 +18,7 @@ class FakeProxy:
         self._sock.settimeout(0.3)
         self.port = self._sock.getsockname()[1]
         self._left = connections
+        self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def __enter__(self) -> "FakeProxy":
@@ -25,6 +26,7 @@ class FakeProxy:
         return self
 
     def __exit__(self, *exc) -> None:
+        self._stop.set()
         self._sock.close()
         self._thread.join(timeout=2)
 
@@ -32,6 +34,12 @@ class FakeProxy:
         while self._left > 0:
             try:
                 conn, _ = self._sock.accept()
+            except socket.timeout:
+                # Slow CI runners can start the thread before the probe connects;
+                # a short accept timeout must not be mistaken for "proxy closed".
+                if self._stop.is_set():
+                    return
+                continue
             except OSError:
                 return
             self._left -= 1

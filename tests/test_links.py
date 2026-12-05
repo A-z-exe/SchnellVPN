@@ -192,6 +192,111 @@ def test_json_outbound_passthrough():
     assert endpoint_of(payload) == ("example.com", 443)
 
 
+def test_json_outbound_gets_speed_defaults():
+    payload = json.dumps(
+        {
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "example.com",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }
+                ]
+            },
+            "streamSettings": {"network": "tcp", "security": "reality"},
+        }
+    )
+    outbound = parse_outbound(payload)
+    assert outbound["streamSettings"]["sockopt"] == {
+        "tcpNoDelay": True,
+        "tcpKeepAliveInterval": 15,
+        "domainStrategy": "UseIPv4",
+    }
+    assert outbound["mux"] == {"enabled": True, "concurrency": 8}
+
+
+def test_json_outbound_respects_existing_sockopt_and_mux():
+    payload = json.dumps(
+        {
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "example.com",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }
+                ]
+            },
+            "streamSettings": {"network": "tcp", "sockopt": {"tcpNoDelay": False}},
+            "mux": {"enabled": False, "concurrency": -1},
+        }
+    )
+    outbound = parse_outbound(payload)
+    assert outbound["streamSettings"]["sockopt"]["tcpNoDelay"] is False
+    assert outbound["streamSettings"]["sockopt"]["tcpKeepAliveInterval"] == 15
+    assert outbound["mux"] == {"enabled": False, "concurrency": -1}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"streamSettings": {"network": "xhttp"}},
+        {
+            "streamSettings": {"network": "tcp"},
+            "settings_flow": "xtls-rprx-vision",
+        },
+        {"protocol": "shadowsocks", "streamSettings": {}},
+    ],
+)
+def test_json_outbound_skips_unsafe_mux(extra):
+    users = [{"id": UUID, "encryption": "none"}]
+    if extra.get("settings_flow"):
+        users[0]["flow"] = extra["settings_flow"]
+    payload = {
+        "protocol": extra.get("protocol", "vless"),
+        "settings": {"vnext": [{"address": "example.com", "port": 443, "users": users}]},
+        "streamSettings": extra["streamSettings"],
+    }
+    outbound = parse_outbound(json.dumps(payload))
+    assert "mux" not in outbound
+    # Sockopt tuning still applies everywhere.
+    assert outbound["streamSettings"]["sockopt"]["tcpNoDelay"] is True
+
+
+def test_json_outbound_treats_null_mux_and_sockopt_as_unset():
+    payload = json.dumps(
+        {
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "example.com",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }
+                ]
+            },
+            "streamSettings": {"network": "tcp", "sockopt": None},
+            "mux": None,
+        }
+    )
+    outbound = parse_outbound(payload)
+    assert outbound["mux"] == {"enabled": True, "concurrency": 8}
+    assert outbound["streamSettings"]["sockopt"]["tcpNoDelay"] is True
+
+
+def test_link_outbounds_get_tcp_tuning():
+    stream = parse_outbound(VLESS)["streamSettings"]
+    assert stream["sockopt"] == {
+        "tcpNoDelay": True,
+        "tcpKeepAliveInterval": 15,
+        "domainStrategy": "UseIPv4",
+    }
+
+
 def test_invalid_inputs():
     with pytest.raises(LinkError):
         parse_outbound("")

@@ -324,6 +324,61 @@ class XrayConfigBuilderTest {
         val sockopt = ss.getJSONObject("sockopt")
         assertFalse(sockopt.has("tcpFastOpen"))
         assertTrue(sockopt.getBoolean("tcpNoDelay"))
+        assertEquals(15, sockopt.getInt("tcpKeepAliveInterval"))
+        assertEquals("UseIPv4", sockopt.getString("domainStrategy"))
+    }
+
+    private fun jsonVless(flow: String = "", network: String = "tcp", extra: String = ""): String {
+        val flowField = if (flow.isEmpty()) "" else ",\"flow\":\"$flow\""
+        return """{"protocol":"vless","settings":{"vnext":[{"address":"j.example.com","port":443,
+            "users":[{"id":"$uuid","encryption":"none"$flowField}]}]},
+            "streamSettings":{"network":"$network","security":"reality"}$extra}"""
+    }
+
+    @Test
+    fun subscriptionJsonGetsMuxAndSockopt() {
+        val tuned = XrayConfigBuilder.parseOutbound(jsonVless())
+        val sockopt = tuned.getJSONObject("streamSettings").getJSONObject("sockopt")
+        assertTrue(sockopt.getBoolean("tcpNoDelay"))
+        assertEquals(15, sockopt.getInt("tcpKeepAliveInterval"))
+        assertEquals("UseIPv4", sockopt.getString("domainStrategy"))
+        assertTrue(tuned.getJSONObject("mux").getBoolean("enabled"))
+        assertEquals(8, tuned.getJSONObject("mux").getInt("concurrency"))
+    }
+
+    @Test
+    fun subscriptionJsonKeepsExplicitMuxAndSockopt() {
+        val tuned = XrayConfigBuilder.parseOutbound(
+            jsonVless(extra = ",\"mux\":{\"enabled\":false,\"concurrency\":-1}")
+        )
+        assertFalse(tuned.getJSONObject("mux").getBoolean("enabled"))
+    }
+
+    @Test
+    fun subscriptionJsonSkipsMuxForVisionXhttpAndShadowsocks() {
+        assertFalse(XrayConfigBuilder.parseOutbound(jsonVless(flow = "xtls-rprx-vision")).has("mux"))
+        assertFalse(XrayConfigBuilder.parseOutbound(jsonVless(network = "xhttp")).has("mux"))
+        val ss = """{"protocol":"shadowsocks","settings":{"servers":[{"address":"s.example.com",
+            "port":8388,"method":"aes-256-gcm","password":"pw"}]}}"""
+        val tuned = XrayConfigBuilder.parseOutbound(ss)
+        assertFalse(tuned.has("mux"))
+        assertTrue(tuned.getJSONObject("streamSettings").getJSONObject("sockopt").getBoolean("tcpNoDelay"))
+    }
+
+    @Test
+    fun subscriptionJsonTreatsNullMuxAndSockoptAsUnset() {
+        // Some panels serialize absent values as JSON null; that must not
+        // disable the tuning.
+        val raw = """{"protocol":"vless","settings":{"vnext":[{"address":"j.example.com","port":443,
+            "users":[{"id":"$uuid","encryption":"none"}]}]},
+            "streamSettings":{"network":"tcp","sockopt":null},"mux":null}"""
+        val tuned = XrayConfigBuilder.parseOutbound(raw)
+        assertTrue(tuned.getJSONObject("mux").getBoolean("enabled"))
+        assertEquals(8, tuned.getJSONObject("mux").getInt("concurrency"))
+        assertTrue(
+            tuned.getJSONObject("streamSettings").getJSONObject("sockopt")
+                .getBoolean("tcpNoDelay")
+        )
     }
 
     @Test
