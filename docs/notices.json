@@ -2,6 +2,23 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-7-8-2026",
+      "level": "warning",
+      "platforms": ["windows", "linux", "android"],
+      "max_version": "1.7.7",
+      "update": true,
+      "title": {
+        "fa": "به\u200cروزرسانی به آخرین نسخه ۱.۷.۸",
+        "en": "Update to the latest version 1.7.8",
+        "de": "Update auf die aktuelle Version 1.7.8"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۷.۸ هم‌کار با v2rayN است (پورت‌های پیش‌فرض دسکتاپ به ۲۰۸۰۸/۲۰۸۰۹ منتقل شد)، اتصال اندروید روی تونل‌های کند دیگر با «time out» قطع نمی‌شود و پس از اضافه‌کردن یا تازه‌کردن کانفیگ، تأخیر واقعی (Real Delay) نمایش داده می‌شود. لطفاً نرم‌افزار خود را به آخرین نسخه به\u200cروزرسانی کنید.",
+        "en": "Version 1.7.8 co-exists with v2rayN (desktop default ports moved to 20808/20809), Android no longer fails with “time out” on slow tunnels, and Real Delay is shown after adding or refreshing a config. Please update your software to the latest version.",
+        "de": "Version 1.7.8 kann parallel zu v2rayN laufen (Standard-Ports für Desktop auf 20808/20809 verschoben), Android bricht bei langsamen Tunneln nicht mehr mit „time out“ ab und zeigt nach dem Hinzufügen oder Aktualisieren einer Konfiguration die echte Latenz (Real Delay). Bitte aktualisiere die App auf die neueste Version."
+      }
+    },
+    {
       "id": "update-to-1-6-8-2026",
       "level": "warning",
       "platforms": ["windows", "linux", "android"],
