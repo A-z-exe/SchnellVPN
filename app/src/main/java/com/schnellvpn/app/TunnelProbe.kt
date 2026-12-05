@@ -41,10 +41,10 @@ object TunnelProbe {
         val deadline = System.currentTimeMillis() + timeoutMs
 
         // ۱) یک درخواست HTTP واقعی از داخل تونل (سریع‌ترین هدف اول)
-        for (urlStr in HTTP_ENDPOINTS) {
+        for ((index, urlStr) in HTTP_ENDPOINTS.withIndex()) {
             val left = (deadline - System.currentTimeMillis()).toInt()
             if (left < 250) break
-            val perTry = minOf(left, 700)
+            val perTry = if (index == 0) minOf(left, 9000) else minOf(left, 700)
             val started = System.currentTimeMillis()
             try {
                 val conn = URL(urlStr).openConnection(proxy) as HttpURLConnection

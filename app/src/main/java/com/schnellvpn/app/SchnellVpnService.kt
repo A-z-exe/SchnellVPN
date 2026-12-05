@@ -225,7 +225,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                     if (disconnectRequested.get()) break
                     tunnelMs = TunnelProbe.probeWithLatency(
                         SOCKS_PORT,
-                        if (attempt == 0) 4000 else 2500
+                        if (attempt == 0) 12000 else 4000
                     )
                     if (tunnelMs != null) break
                 }

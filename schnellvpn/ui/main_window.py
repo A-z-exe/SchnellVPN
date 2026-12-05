@@ -684,7 +684,7 @@ class MainWindow(QMainWindow):
             self._populate_profiles()
             self.current_server = profile.selected_server
             self.refresh_table()
-            self._ping_all()
+            self._test_delays()
 
         self._start_task(
             work,
@@ -1090,7 +1090,7 @@ class MainWindow(QMainWindow):
         self._set_hint(t(self.lang, "import_ok", count=count))
         self.current_server = self.store.profile.selected_server
         self.refresh_table()
-        self._ping_all()
+        self._test_delays()
 
     def _refresh_subscriptions(self) -> None:
         urls = list(self.store.profile.subscription_urls)
@@ -1179,7 +1179,7 @@ class MainWindow(QMainWindow):
         self._set_hint(
             t(self.lang, "refresh_done", count=len(merged), failed=failed)
         )
-        self._ping_all()
+        self._test_delays()
 
     # ------------------------------------------------------------------ ping / delay
 
