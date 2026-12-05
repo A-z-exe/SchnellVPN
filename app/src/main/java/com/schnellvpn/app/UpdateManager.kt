@@ -92,8 +92,8 @@ object UpdateManager {
     suspend fun checkForUpdate(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
             val conn = URL(API_URL).openConnection() as HttpURLConnection
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 15_000
+            conn.connectTimeout = 2_000
+            conn.readTimeout = 3_000
             conn.setRequestProperty("User-Agent", "SchnellVPN")
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             val body = conn.inputStream.bufferedReader().use { it.readText() }

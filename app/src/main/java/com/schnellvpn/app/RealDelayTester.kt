@@ -32,7 +32,7 @@ import java.net.Socket
 object RealDelayTester {
 
     private const val TAG = "SchnellVPN"
-    private const val MAX_MS = 4000
+    private const val MAX_MS = 1200
     private const val BASE_PORT_CANDIDATES = 20
 
     private val callback = object : CoreCallbackHandler {
@@ -85,12 +85,12 @@ object RealDelayTester {
             controller.startLoop(config, 0)
             started = true
 
-            // صبر تا بالا آمدن SOCKS های موقت
+            // صبر تا بالا آمدن SOCKS های موقت (حداکثر ~1.2 ثانیه)
             val usedPorts = ports.filterNotNull()
             var ready = false
-            for (attempt in 0 until 40) {
+            for (attempt in 0 until 24) {
                 if (usedPorts.all { canConnect(it) }) { ready = true; break }
-                delay(100)
+                delay(50)
             }
             if (!ready && usedPorts.none { canConnect(it) }) return@withContext null
 

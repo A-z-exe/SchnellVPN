@@ -126,20 +126,28 @@ def _open(request: urllib.request.Request, timeout: float):
 
     GitHub can be slow or unreachable on a direct connection here; when the
     VPN client has set the system proxy the update should use that tunnel.
+    `timeout` is a total budget across both attempts, so an unreachable proxy
+    cannot double the wait.
     """
     error: Optional[Exception] = None
+    deadline = time.monotonic() + timeout
     for opener in (
         urllib.request.build_opener(),
         urllib.request.build_opener(urllib.request.ProxyHandler({})),
     ):
+        left = deadline - time.monotonic()
+        if left <= 0.1:
+            break
         try:
-            return opener.open(request, timeout=timeout)
+            return opener.open(request, timeout=left)
         except (urllib.error.URLError, OSError) as exc:
             error = exc
+    if error is None:
+        error = urllib.error.URLError("timed out")
     raise error  # type: ignore[misc]
 
 
-def check(current_version: str, timeout: float = 12.0) -> Optional[UpdateInfo]:
+def check(current_version: str, timeout: float = 4.0) -> Optional[UpdateInfo]:
     """Newest Windows release newer than `current_version`, else None."""
     request = urllib.request.Request(
         RELEASES_URL,

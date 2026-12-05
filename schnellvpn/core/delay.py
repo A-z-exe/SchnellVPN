@@ -16,7 +16,7 @@ from .models import VpnServer
 from .netprobe import free_base_port, probe_with_latency
 from .runner import XrayError, XrayProcess
 
-MAX_MS = 4000
+MAX_MS = 1200
 _BAD_OUTBOUND = re.compile(r"delay_out_(\d+)")
 
 
@@ -68,7 +68,7 @@ def measure_delays(
         if not used_ports:
             break
         try:
-            core.start(config, wait_ports=used_ports, timeout=10)
+            core.start(config, wait_ports=used_ports, timeout=5)
             break
         except XrayError as exc:
             # One refused outbound (e.g. plain VLESS to a public IP) must not

@@ -90,8 +90,8 @@ object AdminClient {
         val conn = URL(BASE + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
-            conn.connectTimeout = 6_000
-            conn.readTimeout = 8_000
+            conn.connectTimeout = 2_000
+            conn.readTimeout = 3_000
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.setRequestProperty("Accept", "application/json")

@@ -36,15 +36,15 @@ object TunnelProbe {
      * اگر تونل کار کند، تأخیر واقعی (میلی‌ثانیه) را برمی‌گرداند؛ در غیر این صورت null.
      * کل زمان صرف‌شده هرگز از [timeoutMs] بیشتر نمی‌شود.
      */
-    fun probeWithLatency(socksPort: Int, timeoutMs: Int = 3000): Long? {
+    fun probeWithLatency(socksPort: Int, timeoutMs: Int = 1200): Long? {
         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
         val deadline = System.currentTimeMillis() + timeoutMs
 
         // ۱) یک درخواست HTTP واقعی از داخل تونل (سریع‌ترین هدف اول)
         for (urlStr in HTTP_ENDPOINTS) {
             val left = (deadline - System.currentTimeMillis()).toInt()
-            if (left < 350) break
-            val perTry = minOf(left, 1500)
+            if (left < 250) break
+            val perTry = minOf(left, 700)
             val started = System.currentTimeMillis()
             try {
                 val conn = URL(urlStr).openConnection(proxy) as HttpURLConnection
@@ -64,11 +64,11 @@ object TunnelProbe {
         // ۲) اگر HTTP بسته بود، یک TCP CONNECT ساده از داخل تونل
         for ((host, port) in TCP_TARGETS) {
             val left = (deadline - System.currentTimeMillis()).toInt()
-            if (left < 250) break
+            if (left < 200) break
             val started = System.currentTimeMillis()
             try {
                 Socket(proxy).use { s ->
-                    s.connect(InetSocketAddress(host, port), minOf(left, 3000))
+                    s.connect(InetSocketAddress(host, port), minOf(left, 600))
                     if (s.isConnected) return (System.currentTimeMillis() - started).coerceAtLeast(1L)
                 }
             } catch (_: Exception) {
@@ -78,6 +78,6 @@ object TunnelProbe {
         return null
     }
 
-    fun probe(socksPort: Int, timeoutMs: Int = 3000): Boolean =
+    fun probe(socksPort: Int, timeoutMs: Int = 1200): Boolean =
         probeWithLatency(socksPort, timeoutMs) != null
 }

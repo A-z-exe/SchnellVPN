@@ -25,7 +25,11 @@ import javax.net.ssl.SSLSocketFactory
  */
 object PingTester {
 
-    const val MAX_PING_MS = 4000
+    /** Hard ceiling for one measurement; the UI should show a result within ~1s. */
+    const val MAX_PING_MS = 1200
+
+    private fun remainingMs(deadline: Long): Int =
+        ((deadline - System.nanoTime()) / 1_000_000L).toInt().coerceAtLeast(1)
 
     private fun isIp(s: String): Boolean =
         Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(s) || s.contains(":")
@@ -40,7 +44,7 @@ object PingTester {
     fun tcpPing(
         host: String,
         port: Int,
-        timeoutMs: Int = 3000,
+        timeoutMs: Int = 1000,
         network: Network? = null
     ): Int? = try {
         val addr = InetAddress.getByName(host)
@@ -62,15 +66,16 @@ object PingTester {
         host: String,
         port: Int,
         serverName: String?,
-        timeoutMs: Int = 4000,
+        timeoutMs: Int = MAX_PING_MS,
         network: Network? = null
     ): Int? = try {
         val addr = InetAddress.getByName(host)
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
         val start = System.nanoTime()
         val raw = Socket()
         try {
             network?.bindSocket(raw)
-            raw.connect(InetSocketAddress(addr, port), timeoutMs)
+            raw.connect(InetSocketAddress(addr, port), remainingMs(deadline))
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
             val ssl = factory.createSocket(raw, serverName ?: host, port, true) as SSLSocket
             ssl.useClientMode = true
@@ -81,7 +86,7 @@ object PingTester {
                     ssl.sslParameters = params
                 } catch (_: Exception) { }
             }
-            ssl.soTimeout = timeoutMs
+            ssl.soTimeout = remainingMs(deadline)
             ssl.startHandshake()
             try { ssl.close() } catch (_: Exception) { }
             sanitize(((System.nanoTime() - start) / 1_000_000).toInt())
@@ -97,11 +102,19 @@ object PingTester {
         if (isLocalHost(host)) return 0
 
         val security = XrayConfigBuilder.securityOf(link)
+        val started = System.nanoTime()
         return if (security == "tls" || security == "reality") {
-            handshakePing(host, port, XrayConfigBuilder.serverNameOf(link), network = network)
-                ?: tcpPing(host, port, network = network)
+            handshakePing(
+                host, port, XrayConfigBuilder.serverNameOf(link),
+                timeoutMs = MAX_PING_MS, network = network
+            ) ?: run {
+                // Only fall back to TCP when there is still budget left, so a
+                // black-holed TLS handshake cannot double the displayed time.
+                val left = MAX_PING_MS - ((System.nanoTime() - started) / 1_000_000L).toInt()
+                if (left < 200) null else tcpPing(host, port, left, network)
+            }
         } else {
-            tcpPing(host, port, network = network)
+            tcpPing(host, port, MAX_PING_MS, network)
         }
     }
 

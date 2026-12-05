@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
@@ -1372,9 +1373,14 @@ class MainWindow(QMainWindow):
         platform = notices.platform_name()
 
         def load():
-            static = notices.fetch(version, platform)
-            remote = admin.hello(install_id, version, lang, platform)
-            return static, remote
+            # Both endpoints are independent; waiting on them one after the
+            # other made the startup check twice as slow as it had to be.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                static_future = pool.submit(notices.fetch, version, platform)
+                remote_future = pool.submit(
+                    admin.hello, install_id, version, lang, platform
+                )
+                return static_future.result(), remote_future.result()
 
         self._start_task(load, self._notices_loaded, lambda _exc: None)
 
@@ -1740,14 +1746,14 @@ class MainWindow(QMainWindow):
             # The browser reaches the tunnel through the HTTP inbound and real
             # pages are https. Probing only SOCKS with plain http:// reported a
             # healthy tunnel while every browser request timed out.
-            latency = probe_https_proxy(http, 8000)
+            latency = probe_https_proxy(http, 2500)
             if latency is not None:
                 return True, latency
             # Use a generous per-endpoint slice here: this is a "is the tunnel
             # still alive" check, not a latency measurement. A short slice
             # (used by the delay test) made slow-but-working servers look dead
             # and caused repeated disconnects/reconnects.
-            return True, probe_with_latency(socks, 10000, slice_ms=4000)
+            return True, probe_with_latency(socks, 3500, slice_ms=1200)
 
         self._start_task(
             check,

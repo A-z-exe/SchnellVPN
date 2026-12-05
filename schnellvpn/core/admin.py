@@ -52,7 +52,7 @@ def hello(
     version: str,
     locale: str = "en",
     platform: Optional[str] = None,
-    timeout: float = 8.0,
+    timeout: float = 3.0,
 ) -> Optional[Hello]:
     platform = platform or notices.platform_name()
     payload = {
@@ -101,7 +101,7 @@ def ack(
     install_id: str,
     command_id: int,
     status: str = "done",
-    timeout: float = 6.0,
+    timeout: float = 2.0,
 ) -> bool:
     try:
         with _post(

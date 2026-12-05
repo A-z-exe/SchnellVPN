@@ -46,8 +46,8 @@ object NoticeFetcher {
 
     private fun fetch(context: Context): List<AppNotice> {
         val conn = URL(URL_JSON).openConnection() as HttpURLConnection
-        conn.connectTimeout = 6_000
-        conn.readTimeout = 8_000
+        conn.connectTimeout = 2_000
+        conn.readTimeout = 3_000
         conn.setRequestProperty(
             "User-Agent",
             "SchnellVPN/${UpdateManager.currentVersion(context)}"

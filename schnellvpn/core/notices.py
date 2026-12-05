@@ -124,7 +124,7 @@ def localized(text: dict[str, str], lang: str) -> str:
 def fetch(
     version: str,
     platform: Optional[str] = None,
-    timeout: float = 8.0,
+    timeout: float = 2.5,
 ) -> list[Notice]:
     """Notices for this build; an unreachable or bad page means none."""
     request = urllib.request.Request(

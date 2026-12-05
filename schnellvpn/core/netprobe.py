@@ -40,8 +40,8 @@ HTTPS_ENDPOINTS = (
 )
 # A real HTTP round trip is slower than a bare ping; keep the ceiling honest
 # but low enough that a sluggish endpoint cannot inflate every server's score.
-MAX_PING_MS = 3000
-PROBE_SLICE_MS = 1500
+MAX_PING_MS = 1200
+PROBE_SLICE_MS = 600
 
 
 def _recv_exact(sock: socket.socket, count: int) -> bytes:
@@ -154,7 +154,7 @@ def _http_get_through_socks(
 
 def probe_with_latency(
     socks_port: int = 10808,
-    timeout_ms: int = 3000,
+    timeout_ms: int = 1200,
     slice_ms: Optional[int] = None,
 ) -> Optional[int]:
     """Real request through the tunnel; total time never exceeds timeout_ms.
@@ -183,7 +183,7 @@ def probe_with_latency(
     return None
 
 
-def probe(socks_port: int = 10808, timeout_ms: int = 3000) -> bool:
+def probe(socks_port: int = 10808, timeout_ms: int = 1200) -> bool:
     return probe_with_latency(socks_port, timeout_ms) is not None
 
 
@@ -235,7 +235,7 @@ def _https_via_proxy(
         return max(1, int((time.monotonic() - started) * 1000))
 
 
-def probe_http_proxy(proxy_port: int = 10809, timeout_ms: int = 8000) -> Optional[int]:
+def probe_http_proxy(proxy_port: int = 10809, timeout_ms: int = 4000) -> Optional[int]:
     """Real request through the HTTP inbound, like a browser would make.
 
     Plain-HTTP absolute URIs are tried first; some servers drop port 80
@@ -265,7 +265,7 @@ def probe_http_proxy(proxy_port: int = 10809, timeout_ms: int = 8000) -> Optiona
     return None
 
 
-def probe_https_proxy(proxy_port: int = 10809, timeout_ms: int = 6000) -> Optional[int]:
+def probe_https_proxy(proxy_port: int = 10809, timeout_ms: int = 3000) -> Optional[int]:
     """CONNECT + a real TLS handshake, the path every https page takes.
 
     A tunnel can carry plain http:// traffic while every https:// page hangs
@@ -291,7 +291,7 @@ def _sanitize(ms: int) -> Optional[int]:
     return ms if 1 <= ms <= MAX_PING_MS else None
 
 
-def tcp_ping(host: str, port: int, timeout: float = 3.0) -> Optional[int]:
+def tcp_ping(host: str, port: int, timeout: float = 1.0) -> Optional[int]:
     started = time.monotonic()
     try:
         with socket.create_connection((host, port), timeout=timeout):
@@ -305,7 +305,7 @@ def handshake_ping(
     host: str,
     port: int,
     server_name: Optional[str],
-    timeout: float = 4.0,
+    timeout: float = 1.0,
 ) -> Optional[int]:
     started = time.monotonic()
     try:
@@ -345,7 +345,7 @@ def ping_all(links: list[str], concurrency: int = 8) -> list[Optional[int]]:
         return list(pool.map(ping_link, links))
 
 
-def internet_available(timeout: float = 3.0) -> bool:
+def internet_available(timeout: float = 1.5) -> bool:
     for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
         try:
             with socket.create_connection((host, port), timeout=timeout):

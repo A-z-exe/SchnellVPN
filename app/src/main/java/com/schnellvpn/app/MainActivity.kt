@@ -78,6 +78,8 @@ import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -325,9 +327,17 @@ class MainActivity : ComponentActivity() {
                 delay(2500)
                 val lang = language.code
                 val known = NoticeFetcher.seen(this@MainActivity)
-                val static = runCatching { NoticeFetcher.fetchUnseen(this@MainActivity) }
-                    .getOrDefault(emptyList())
-                val hello = runCatching { AdminClient.hello(this@MainActivity, lang) }.getOrNull()
+                // Static page and admin Worker are independent: run them together.
+                val (static, hello) = coroutineScope {
+                    val staticDeferred = async(Dispatchers.IO) {
+                        runCatching { NoticeFetcher.fetchUnseen(this@MainActivity) }
+                            .getOrDefault(emptyList())
+                    }
+                    val helloDeferred = async(Dispatchers.IO) {
+                        runCatching { AdminClient.hello(this@MainActivity, lang) }.getOrNull()
+                    }
+                    staticDeferred.await() to helloDeferred.await()
+                }
                 val remote = hello?.notices.orEmpty().filter { it.id !in known }
                 val merged = (static + remote).distinctBy { it.id }
                 if (merged.isNotEmpty()) {
@@ -1189,8 +1199,8 @@ class MainActivity : ComponentActivity() {
             if (isCurrent) {
                 // همان عددی که در صفحه‌ی خانه دیده می‌شود، از داخل تونل واقعی
                 ping = try {
-                    TunnelProbe.probeWithLatency(10808, timeoutMs = 4000)
-                        ?.toInt()?.takeIf { it in 1..4000 }
+                    TunnelProbe.probeWithLatency(10808, timeoutMs = 1500)
+                        ?.toInt()?.takeIf { it in 1..1500 }
                 } catch (e: Exception) {
                     null
                 }
