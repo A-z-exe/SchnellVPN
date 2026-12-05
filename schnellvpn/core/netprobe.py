@@ -20,10 +20,13 @@ from .links import endpoint_of, is_local_host, security_of, server_name_of
 # Latency probes use the smallest possible response (204 No Content) and
 # prefer plain HTTP where TLS adds a full handshake to the measured time.
 # Order matters: the first reachable endpoint wins, so cheap ones come first.
+# Plain and TLS endpoints are interleaved on purpose: many VPN servers drop
+# port 80, and when every http:// endpoint was tried first a single blocked
+# path could burn the whole budget and report a working server as "no delay".
 HTTP_ENDPOINTS = (
     "http://cp.cloudflare.com/generate_204",
-    "http://1.1.1.1/",
     "https://cp.cloudflare.com/generate_204",
+    "http://1.1.1.1/",
     "https://www.gstatic.com/generate_204",
     "http://neverssl.com/",
 )
@@ -40,8 +43,12 @@ HTTPS_ENDPOINTS = (
 )
 # A real HTTP round trip is slower than a bare ping; keep the ceiling honest
 # but low enough that a sluggish endpoint cannot inflate every server's score.
+# These are used for bare handshakes (a fast, bounded operation). A full HTTP
+# exchange through a remote also pays the tunnel's RTT several times, so it
+# gets its own, larger budget: a 600 ms slice made almost every probe on
+# Windows report "no measurement", which is worse than a slightly slower one.
 MAX_PING_MS = 1200
-PROBE_SLICE_MS = 600
+PROBE_SLICE_MS = 1500
 
 
 def _recv_exact(sock: socket.socket, count: int) -> bytes:
@@ -368,14 +375,49 @@ def free_port(preferred: int, attempts: int = 20) -> Optional[int]:
     for port in range(preferred, preferred + attempts):
         if port > 65535:
             break
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:
-            sock.bind(("127.0.0.1", port))
+        if port_is_free(port):
             return port
-        except OSError:
-            continue
-        finally:
-            sock.close()
+    return None
+
+
+def port_is_free(port: int, host: str = "127.0.0.1") -> bool:
+    """Can a server bind this loopback port right now?
+
+    A bind is stricter than can_connect(): it also catches a port reserved by
+    a socket that is not listening yet. That is the check the tunnel needs
+    before handing a port pair to Xray.
+    """
+    if not 1 <= port <= 65535:
+        return False
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def free_port_pair(preferred: int, attempts: int = 40) -> Optional[tuple[int, int]]:
+    """First free SOCKS/HTTP pair at or above `preferred`.
+
+    The two ports stay adjacent (HTTP = SOCKS + 1) because the Linux system
+    proxy derives the SOCKS port as http_port - 1. The stats port (SOCKS + 2)
+    is included so the caller does not then have to hunt for a third port.
+
+    This is the escape hatch for 10808 being taken by a foreign program
+    (v2rayN, for example, listens there by default). Killing that process
+    would be wrong, so the tunnel moves to the next free pair instead.
+    """
+    limit = min(preferred + attempts, 65533)
+    for socks in range(preferred, limit):
+        if (
+            port_is_free(socks)
+            and port_is_free(socks + 1)
+            and port_is_free(socks + 2)
+        ):
+            return socks, socks + 1
     return None
 
 

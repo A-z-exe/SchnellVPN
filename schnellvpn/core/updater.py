@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from .runner import app_data_dir
 
@@ -23,6 +23,9 @@ RELEASES_URL = "https://api.github.com/repos/A-z-exe/SchnellVPN/releases?per_pag
 RELEASE_PAGE = "https://github.com/A-z-exe/SchnellVPN/releases"
 MAX_BYTES = 300 * 1024 * 1024
 USER_AGENT = "SchnellVPN-Windows"
+
+# progress(done_bytes, total_bytes); total is 0 when the server did not say.
+Progress = Callable[[int, int], None]
 
 
 @dataclass
@@ -183,7 +186,11 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download(info: UpdateInfo, target_dir: Optional[Path] = None) -> Path:
+def download(
+    info: UpdateInfo,
+    target_dir: Optional[Path] = None,
+    progress: Optional[Progress] = None,
+) -> Path:
     """Fetch the update to a .part file, verify it, then publish it.
 
     A dropped connection never loses what was already downloaded: the next
@@ -192,7 +199,8 @@ def download(info: UpdateInfo, target_dir: Optional[Path] = None) -> Path:
     ignore the range restart the file instead of corrupting it.
 
     The final name only appears once the file is complete and verified, so an
-    installer helper can never pick up a half-written exe.
+    installer helper can never pick up a half-written exe. `progress` is called
+    with (done, total) while bytes arrive so the UI can show a percentage.
     """
     target_dir = Path(target_dir or app_data_dir() / "updates")
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -215,13 +223,14 @@ def download(info: UpdateInfo, target_dir: Optional[Path] = None) -> Path:
             else:
                 part.replace(target)
                 _clear_zone_marker(target)
+                _report(progress, offset, offset)
                 return target
         headers = {"User-Agent": f"{USER_AGENT}/{info.version}"}
         if offset:
             headers["Range"] = f"bytes={offset}-"
         request = urllib.request.Request(info.url, headers=headers)
         try:
-            _fetch(request, part, offset)
+            _fetch(request, part, offset, progress, info.size)
             _verify(info, part)
         except urllib.error.HTTPError as exc:
             if exc.code == 416:
@@ -246,8 +255,18 @@ def download(info: UpdateInfo, target_dir: Optional[Path] = None) -> Path:
             continue
         part.replace(target)
         _clear_zone_marker(target)
+        _report(progress, target.stat().st_size, info.size or target.stat().st_size)
         return target
     raise RuntimeError(f"network error: {_short_reason(error)}")
+
+
+def _report(progress: Optional[Progress], done: int, total: int) -> None:
+    if progress is None:
+        return
+    try:
+        progress(max(0, int(done)), max(0, int(total or 0)))
+    except Exception:  # noqa: BLE001 - a UI callback must never break the download
+        pass
 
 
 def _clear_zone_marker(target: Path) -> None:
@@ -259,7 +278,13 @@ def _clear_zone_marker(target: Path) -> None:
         pass
 
 
-def _fetch(request: urllib.request.Request, part: Path, offset: int = 0) -> None:
+def _fetch(
+    request: urllib.request.Request,
+    part: Path,
+    offset: int = 0,
+    progress: Optional[Progress] = None,
+    total: int = 0,
+) -> None:
     with _open(request, 30) as response:
         status = int(getattr(response, "status", 0) or 0)
         if offset and status != 206:
@@ -268,6 +293,8 @@ def _fetch(request: urllib.request.Request, part: Path, offset: int = 0) -> None
         mode = "ab" if offset else "wb"
         with part.open(mode) as out:
             done = offset
+            last_report = 0.0
+            _report(progress, done, total)
             while True:
                 chunk = response.read(256 * 1024)
                 if not chunk:
@@ -276,6 +303,11 @@ def _fetch(request: urllib.request.Request, part: Path, offset: int = 0) -> None
                 if done > MAX_BYTES:
                     raise RuntimeError("update file is too large")
                 out.write(chunk)
+                now = time.monotonic()
+                if now - last_report >= 0.2:
+                    _report(progress, done, total)
+                    last_report = now
+            _report(progress, done, total)
 
 
 def _verify(info: UpdateInfo, part: Path) -> None:
@@ -299,6 +331,111 @@ def boot_marker(version: str) -> Path:
 
 
 HELPER_LOCK_MINUTES = 10
+HELPER_START_SECONDS = 20.0
+LOCK_NAME = "schnellvpn-update.lock"
+
+
+def _powershell_path() -> str:
+    """Full path to Windows PowerShell.
+
+    `powershell.exe` alone depends on PATH, which antivirus/group policy or a
+    stripped service environment can change; the absolute path is what a
+    released build can rely on. Both Win7 and Win11 keep it there.
+    """
+    root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    candidate = Path(root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if candidate.is_file():
+        return str(candidate)
+    return "powershell.exe"
+
+
+def _pid_alive(pid: int) -> bool:
+    """Is this PID still running?
+
+    On Windows `os.kill(pid, 0)` is not a liveness check (Python maps it to
+    TerminateProcess), so query the exit code through kernel32 instead.
+    """
+    if pid <= 4:
+        return False
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k32.CloseHandle.argtypes = (ctypes.c_void_p,)
+        k32.GetExitCodeProcess.restype = wintypes.BOOL
+        k32.GetExitCodeProcess.argtypes = (
+            ctypes.c_void_p,
+            ctypes.POINTER(wintypes.DWORD),
+        )
+        handle = k32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = wintypes.DWORD()
+            if not k32.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            k32.CloseHandle(ctypes.c_void_p(handle))
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def _lock_owner(lock: Path) -> int:
+    try:
+        raw = lock.read_bytes()
+    except OSError:
+        return 0
+    # PowerShell 5.1 writes a mix of ANSI and UTF-16 depending on the cmdlet;
+    # strip NULs so a UTF-16 PID is still recognised as a live owner.
+    text = raw.decode("utf-8-sig", errors="ignore").replace("\x00", "").strip()
+    first = text.splitlines()[0].strip() if text else ""
+    return int(first) if first.isdigit() else 0
+
+
+def _prepare_lock(lock: Path) -> bool:
+    """True when a live helper already owns the lock.
+
+    Older builds only checked the lock's age, so a helper that died before
+    removing it made every retry exit silently for ten minutes - the user then
+    saw "the update helper did not start" with the app still on the old
+    version. A lock whose owner is gone is now removed instead of blocking.
+    """
+    if not lock.exists():
+        return False
+    owner = _lock_owner(lock)
+    try:
+        age = time.time() - lock.stat().st_mtime
+    except OSError:
+        age = HELPER_LOCK_MINUTES * 60 + 1
+    if owner and _pid_alive(owner) and age < HELPER_LOCK_MINUTES * 60:
+        return True
+    lock.unlink(missing_ok=True)
+    return False
+
+
+def _prune_helper_scripts(current: Path) -> None:
+    """Remove day-old helper scripts a failed launch left in %TEMP%."""
+    try:
+        for old in current.parent.glob("schnellvpn-update-*.ps1"):
+            if old == current:
+                continue
+            try:
+                if time.time() - old.stat().st_mtime > 24 * 3600:
+                    old.unlink(missing_ok=True)
+            except OSError:
+                pass
+    except OSError:
+        pass
 
 
 def _ps(text: object) -> str:
@@ -352,10 +489,18 @@ def _helper_script(
         "\n"
         "if (Test-Path $Lock) {\n"
         "  $age = ((Get-Date) - (Get-Item $Lock).LastWriteTime).TotalMinutes\n"
-        f"  if ($age -lt {HELPER_LOCK_MINUTES}) {{ Log 'another installer is running'; exit 0 }}\n"
+        "  $owner = 0\n"
+        "  try { $owner = [int](Get-Content -Path $Lock -TotalCount 1) } catch { }\n"
+        "  $alive = $false\n"
+        "  if ($owner -gt 4) {\n"
+        "    if (Get-Process -Id $owner -ErrorAction SilentlyContinue) { $alive = $true }\n"
+        "  }\n"
+        f"  if ($alive -and $age -lt {HELPER_LOCK_MINUTES}) {{ Log 'another installer is running'; exit 0 }}\n"
+        "  Log 'removing stale lock'\n"
         "  Remove-Item $Lock -Force\n"
         "}\n"
-        "New-Item -ItemType File -Path $Lock -Force | Out-Null\n"
+        "$PID | Set-Content -Path $Lock -ErrorAction SilentlyContinue\n"
+        "if (-not (Test-Path $Lock)) { [System.IO.File]::WriteAllText($Lock, [string]$PID) }\n"
         "Log ('installing ' + $Version)\n"
         "if (Test-Path $Marker) { Remove-Item $Marker -Force }\n"
         "if (Test-Path $Backup) { Remove-Item $Backup -Force }\n"
@@ -458,12 +603,15 @@ def install(
 
     backup = target.with_name(target.name + ".old")
     marker = boot_marker(version)
-    lock = Path(tempfile.gettempdir()) / "schnellvpn-update.lock"
-    if lock.exists() and time.time() - lock.stat().st_mtime > HELPER_LOCK_MINUTES * 60:
-        lock.unlink(missing_ok=True)
+    lock = Path(tempfile.gettempdir()) / LOCK_NAME
+    if _prepare_lock(lock):
+        # A live helper already waited for a previous attempt. It will finish
+        # the swap, so quitting now is the correct move.
+        return
     log_path = app_data_dir() / "updates" / "install.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     script = Path(tempfile.gettempdir()) / f"schnellvpn-update-{os.getpid()}.ps1"
+    _prune_helper_scripts(script)
     script.write_text(
         _helper_script(
             target,
@@ -485,28 +633,38 @@ def install(
             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             | getattr(subprocess, "CREATE_NO_WINDOW", 0)
         )
-    subprocess.Popen(
-        [
-            "powershell.exe",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-WindowStyle",
-            "Hidden",
-            "-File",
-            str(script),
-        ],
-        cwd=str(target.parent),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=flags,
-        close_fds=True,
-    )
-    deadline = time.monotonic() + 8
+    try:
+        subprocess.Popen(
+            [
+                _powershell_path(),
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                str(script),
+            ],
+            cwd=str(script.parent),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            close_fds=True,
+        )
+    except OSError as exc:
+        raise RuntimeError(f"could not start the update helper: {exc}") from exc
+    deadline = time.monotonic() + HELPER_START_SECONDS
     while time.monotonic() < deadline:
         if lock.exists():
             return
         time.sleep(0.25)
-    raise RuntimeError("the update helper did not start")
+    detail = ""
+    try:
+        lines = log_path.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        if lines:
+            detail = f" ({lines[-1][:200]})"
+    except OSError:
+        pass
+    raise RuntimeError(f"the update helper did not start{detail}")

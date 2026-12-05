@@ -16,7 +16,13 @@ from .models import VpnServer
 from .netprobe import free_base_port, probe_with_latency
 from .runner import XrayError, XrayProcess
 
-MAX_MS = 1200
+# Restored to the v1.7.2 budget: 1.2 s was shorter than a TLS + HTTP round
+# trip through a distant server, so working configs were reported as dashes.
+MAX_MS = 4000
+# Starting one temporary core with dozens of inbounds is slower than a normal
+# connect (Windows 7 + antivirus can take several seconds); a 5 s cap turned a
+# slow start into "the delay engine failed" and left every row as a dash.
+START_TIMEOUT = 20.0
 _BAD_OUTBOUND = re.compile(r"delay_out_(\d+)")
 
 
@@ -68,7 +74,7 @@ def measure_delays(
         if not used_ports:
             break
         try:
-            core.start(config, wait_ports=used_ports, timeout=5)
+            core.start(config, wait_ports=used_ports, timeout=START_TIMEOUT)
             break
         except XrayError as exc:
             # One refused outbound (e.g. plain VLESS to a public IP) must not

@@ -112,6 +112,10 @@ class Task(QObject):
 
 
 class MainWindow(QMainWindow):
+    # Download progress arrives from a worker thread; a queued signal keeps the
+    # label update on the UI thread.
+    update_progress = Signal(object)
+
     def __init__(self, store: Store, data_dir: Path):
         super().__init__()
         self.store = store
@@ -142,6 +146,7 @@ class MainWindow(QMainWindow):
         self._last_rates: Optional[tuple[float, float]] = None
         self._pending_update: Optional[updater.UpdateInfo] = None
         self._installing = False
+        self._download_percent = -1
         self._address_cache: dict[str, str] = {}
         self._sort_column = -1
         self._sort_desc = False
@@ -165,6 +170,7 @@ class MainWindow(QMainWindow):
         self._timers["monitor"].timeout.connect(self._monitor_tick)
         self._timers["speed"].timeout.connect(self._speed_tick)
         self._timers["uptime"].start(1000)
+        self.update_progress.connect(self._update_progress_changed, Qt.QueuedConnection)
 
         self._populate_profiles()
         self.refresh_table()
@@ -1325,11 +1331,36 @@ class MainWindow(QMainWindow):
 
     def _download_update(self, info: updater.UpdateInfo) -> None:
         self.update_button.setEnabled(False)
+        self._download_percent = -1
         self._set_hint(t(self.lang, "downloading_update", version=info.version))
         self._start_task(
-            lambda: updater.download(info),
+            lambda: updater.download(info, progress=self._emit_update_progress),
             self._update_downloaded,
             self._update_download_failed,
+        )
+
+    def _emit_update_progress(self, done: int, total: int) -> None:
+        # Worker thread: hand the numbers to the UI thread through a signal.
+        if total > 0:
+            self.update_progress.emit((int(done), int(total)))
+
+    def _update_progress_changed(self, payload: object) -> None:
+        if self._installing:
+            return
+        try:
+            done, total = payload  # type: ignore[misc]
+        except (TypeError, ValueError):
+            return
+        if total <= 0:
+            return
+        percent = max(0, min(100, int(done * 100 / total)))
+        if percent == self._download_percent:
+            return
+        self._download_percent = percent
+        info = self._pending_update
+        version = info.version if info else ""
+        self._set_hint(
+            t(self.lang, "downloading_update_progress", version=version, percent=percent)
         )
 
     def _update_downloaded(self, path: Path) -> None:
@@ -1347,14 +1378,23 @@ class MainWindow(QMainWindow):
         if answer != QMessageBox.Yes:
             return
         self._installing = True
-        try:
-            updater.install(Path(path), version=version)
-        except Exception as exc:  # noqa: BLE001 - surfaced in the UI
-            self._installing = False
-            self._set_hint(f"{t(self.lang, 'install_failed')}: {exc}")
-            return
+        self.update_button.setEnabled(False)
+        self._set_hint(t(self.lang, "installing_update"))
+        # install() waits for the helper handshake; keep the window responsive.
+        self._start_task(
+            lambda: updater.install(Path(path), version=version),
+            lambda _result: self._install_started(version),
+            self._install_failed,
+        )
+
+    def _install_started(self, version: str) -> None:
         self._log(f"installing update {version}")
         self._quit()
+
+    def _install_failed(self, exc: Exception) -> None:
+        self._installing = False
+        self.update_button.setEnabled(True)
+        self._set_hint(f"{t(self.lang, 'install_failed')}: {exc}")
 
     def _update_download_failed(self, exc: Exception) -> None:
         self.update_button.setEnabled(True)
@@ -1633,6 +1673,12 @@ class MainWindow(QMainWindow):
         self._flow_warning = False
         self._failed_servers.clear()
         self.delays[server.id] = latency
+        requested = int(self.store.get_setting("socks_port", 10808))
+        if self.client.socks_port != requested:
+            self._log(
+                f"local port {requested} was busy; using SOCKS "
+                f"{self.client.socks_port} / HTTP {self.client.http_port}"
+            )
         self._log(f"connected: {server.name} via {server.label}, {latency} ms")
         self._render_state()
         self._set_hint(t(self.lang, "data_flow_ok"))
@@ -1737,8 +1783,10 @@ class MainWindow(QMainWindow):
         if self.state != STATE_CONNECTED or self._monitoring:
             return
         self._monitoring = True
-        socks = int(self.store.get_setting("socks_port", 10808))
-        http = int(self.store.get_setting("http_port", 10809))
+        # Use the ports the tunnel actually bound: they can differ from the
+        # settings when 10808/10809 were owned by another program.
+        socks = self.client.socks_port
+        http = self.client.http_port
 
         def check() -> tuple[bool, Optional[int]]:
             if not self.client.running:
@@ -2001,7 +2049,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "proxy_chip"):
             return
         if self.state == STATE_CONNECTED and self.store.get_setting("use_system_proxy", True):
-            port = int(self.store.get_setting("http_port", 10809))
+            port = self.client.http_port
             self.proxy_chip.setText(t(self.lang, "proxy_on", port=port))
             self.proxy_chip.setObjectName("chipOk")
         else:

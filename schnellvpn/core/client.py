@@ -9,7 +9,9 @@ from .config import HTTP_PORT, SOCKS_PORT, build_config
 from .links import LinkError
 from .netprobe import (
     free_port,
+    free_port_pair,
     internet_available,
+    port_is_free,
     probe_http_proxy,
     probe_https_proxy,
     probe_with_latency,
@@ -31,6 +33,10 @@ class TunnelClient:
         self.proxy = SystemProxy(SOCKS_PORT + 1, data_dir=data_dir)
         self.connected = False
         self.stats_port: Optional[int] = None
+        # Ports actually in use. They normally match the settings, but can move
+        # when another program owns 10808/10809 (v2rayN uses those defaults).
+        self.socks_port = SOCKS_PORT
+        self.http_port = HTTP_PORT
 
     @property
     def running(self) -> bool:
@@ -39,6 +45,27 @@ class TunnelClient:
     @property
     def stats_server(self) -> str:
         return f"127.0.0.1:{self.stats_port}" if self.stats_port else ""
+
+    @staticmethod
+    def _fallback_pair(
+        socks_port: int, http_port: int
+    ) -> Optional[tuple[int, int]]:
+        """Next free SOCKS/HTTP pair next to the requested one.
+
+        HTTP must stay SOCKS + 1 because the Linux system proxy derives the
+        SOCKS port as http_port - 1.
+        """
+        if http_port == socks_port + 1:
+            return free_port_pair(socks_port + 1)
+        if port_is_free(http_port):
+            alt = free_port(socks_port + 1)
+            if alt is not None and alt != socks_port:
+                return alt, http_port
+        return None
+
+    @staticmethod
+    def _port_busy(exc: BaseException) -> bool:
+        return "already in use" in str(exc)
 
     def connect(
         self,
@@ -53,41 +80,57 @@ class TunnelClient:
         if not internet_available():
             raise TunnelError("no_internet")
 
-        api_port = free_port(socks_port + 2)
-        try:
-            config = build_config(link, socks_port, http_port, api_port)
-        except LinkError as exc:
-            raise TunnelError("invalid_url", str(exc)) from exc
+        socks, http = socks_port, http_port
+        fallback_checked = False
+        api_port = socks + 2
+        while True:
+            api_port = free_port(socks + 2) or (socks + 3)
+            try:
+                config = build_config(link, socks, http, api_port)
+            except LinkError as exc:
+                raise TunnelError("invalid_url", str(exc)) from exc
 
-        try:
-            self.runner.start(
-                config,
-                wait_ports=[socks_port, http_port, api_port],
-                timeout=12,
-            )
-        except XrayError as exc:
-            raise TunnelError("xray_error", str(exc)) from exc
+            try:
+                self.runner.start(
+                    config,
+                    wait_ports=[socks, http, api_port],
+                    timeout=12,
+                )
+            except XrayError as exc:
+                # A foreign program holds the requested port (our own stale
+                # core is already cleaned up inside start()). Move to the next
+                # free pair instead of making the user hunt for the process.
+                if self._port_busy(exc) and not fallback_checked:
+                    fallback_checked = True
+                    pair = self._fallback_pair(socks_port, http_port)
+                    if pair is not None and pair != (socks, http):
+                        socks, http = pair
+                        continue
+                raise TunnelError("xray_error", str(exc)) from exc
+            break
 
-        latency = probe_with_latency(socks_port, probe_timeout)
+        self.socks_port, self.http_port = socks, http
+
+        latency = probe_with_latency(socks, probe_timeout)
         if latency is None:
             detail = self.runner.logs(3000).strip()
             self.runner.stop()
             raise TunnelError("probe_failed", detail)
 
-        if probe_http_proxy(http_port) is None:
+        if probe_http_proxy(http) is None:
             self.runner.stop()
             raise TunnelError("proxy_probe_failed")
 
         # Plain http:// can pass while every https:// page hangs (a stale core
         # on the local ports, blocked remote egress, DPI). Verify the path a
         # browser actually uses before telling the user the tunnel works.
-        if probe_https_proxy(http_port) is None:
+        if probe_https_proxy(http) is None:
             detail = self.runner.logs(3000).strip()
             self.runner.stop()
             raise TunnelError("https_probe_failed", detail)
 
         self.stats_port = api_port
-        self.proxy.port = http_port
+        self.proxy.port = http
         if use_system_proxy and not self.proxy.enable():
             # The tunnel works, but Windows traffic still bypasses it, so the
             # user's browser would keep failing while the UI says connected.

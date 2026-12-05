@@ -97,3 +97,29 @@ def test_connect_fails_when_system_proxy_is_not_applied(wired):
     assert proxy.disabled == 1
     assert tunnel.stats_port is None
     assert not tunnel.connected
+
+
+def test_connect_moves_to_a_free_port_pair(wired, monkeypatch):
+    tunnel, runner, proxy = wired
+    started: list[list[int]] = []
+
+    def start(config, wait_ports=None, timeout=10.0):
+        started.append(list(wait_ports or []))
+        if len(started) == 1:
+            raise client_module.XrayError(
+                "cannot listen: local port 10808 is already in use by another program"
+            )
+        runner.running = True
+
+    runner.start = start
+    monkeypatch.setattr(
+        client_module, "free_port_pair", lambda preferred, attempts=40: (10900, 10901)
+    )
+
+    assert tunnel.connect(LINK, socks_port=10808, http_port=10809) == 42
+    assert started[0][:2] == [10808, 10809]
+    assert started[1][:2] == [10900, 10901]
+    assert tunnel.socks_port == 10900
+    assert tunnel.http_port == 10901
+    # The system proxy and the monitor follow the ports that actually bound.
+    assert proxy.port == 10901

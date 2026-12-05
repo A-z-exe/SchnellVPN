@@ -1,5 +1,7 @@
 from schnellvpn.core import updater
 
+import os
+
 import pytest
 
 
@@ -162,7 +164,8 @@ def test_install_helper_is_hidden_and_kills_only_its_own_tree(tmp_path, monkeypa
 
     _updater.install(update, current_exe=current, version="9.9.9")
 
-    assert launched["args"][0] == "powershell.exe"
+    # A released build must not depend on PATH for PowerShell.
+    assert Path(launched["args"][0]).name.lower() == "powershell.exe"
     assert "-WindowStyle" in launched["args"]
     text = launched["script"].read_text(encoding="ascii")
     assert "schnellvpn-boot-9.9.9.ok" in text
@@ -304,3 +307,88 @@ def test_download_publishes_a_complete_part_without_network(tmp_path, monkeypatc
     monkeypatch.setattr(_updater, "_open", no_network)
     result = _updater.download(info, target_dir)
     assert result.read_bytes() == PAYLOAD
+
+
+def test_download_reports_progress(tmp_path, monkeypatch):
+    monkeypatch.setattr(_updater.time, "sleep", lambda *_: None)
+    digest = hashlib.sha256(PAYLOAD).hexdigest()
+    info = _local_info(tmp_path, digest, size=len(PAYLOAD))
+    seen: list[tuple[int, int]] = []
+    _fake_remote(monkeypatch, [])
+    result = _updater.download(
+        info, tmp_path / "updates", progress=lambda done, total: seen.append((done, total))
+    )
+    assert result.read_bytes() == PAYLOAD
+    assert seen
+    assert seen[0] == (0, len(PAYLOAD))
+    assert seen[-1] == (len(PAYLOAD), len(PAYLOAD))
+    assert len({done for done, _total in seen}) > 1
+
+
+def _install_fixture(tmp_path, monkeypatch):
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(_updater, "app_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(_updater.tempfile, "gettempdir", lambda: str(temp))
+    current = tmp_path / "SchnellVPN.exe"
+    current.write_bytes(b"MZ old")
+    update = tmp_path / "SchnellVPN-9.9.9.exe"
+    update.write_bytes(b"MZ new")
+    return temp, current, update
+
+
+def test_install_removes_a_lock_left_by_a_dead_helper(tmp_path, monkeypatch):
+    temp, current, update = _install_fixture(tmp_path, monkeypatch)
+    lock = temp / "schnellvpn-update.lock"
+    # A helper that crashed before cleanup leaves its PID behind. The old code
+    # only looked at the file's age, so every retry for ten minutes exited with
+    # "the update helper did not start" and the app never updated.
+    lock.write_text("999999", encoding="ascii")
+    monkeypatch.setattr(_updater, "_pid_alive", lambda _pid: False)
+
+    launched = []
+
+    def fake_popen(args, **kwargs):
+        launched.append(list(args))
+        (temp / "schnellvpn-update.lock").write_text(str(os.getpid()), encoding="ascii")
+        return object()
+
+    monkeypatch.setattr(_updater.subprocess, "Popen", fake_popen)
+    _updater.install(update, current_exe=current, version="9.9.9")
+    assert launched
+
+
+def test_install_does_not_start_a_second_helper(tmp_path, monkeypatch):
+    temp, current, update = _install_fixture(tmp_path, monkeypatch)
+    lock = temp / "schnellvpn-update.lock"
+    lock.write_text(str(os.getpid()), encoding="ascii")
+
+    def fake_popen(*_args, **_kwargs):
+        raise AssertionError("a second helper was started")
+
+    monkeypatch.setattr(_updater.subprocess, "Popen", fake_popen)
+    _updater.install(update, current_exe=current, version="9.9.9")
+
+
+def test_helper_recovers_from_an_unowned_lock(tmp_path, monkeypatch):
+    temp, current, update = _install_fixture(tmp_path, monkeypatch)
+    captured = {}
+
+    def fake_popen(args, **kwargs):
+        captured["script"] = Path(args[-1])
+        (temp / "schnellvpn-update.lock").touch()
+        return object()
+
+    monkeypatch.setattr(_updater.subprocess, "Popen", fake_popen)
+    _updater.install(update, current_exe=current, version="9.9.9")
+    script = captured["script"].read_text(encoding="ascii")
+    # The helper itself must ignore an empty/dead lock instead of exiting 0.
+    assert "$owner" in script
+    assert "Get-Process -Id $owner" in script
+    assert "removing stale lock" in script
+
+
+def test_lock_owner_reads_a_utf16_pid(tmp_path):
+    lock = tmp_path / "schnellvpn-update.lock"
+    lock.write_bytes(str(os.getpid()).encode("utf-16"))
+    assert _updater._lock_owner(lock) == os.getpid()
