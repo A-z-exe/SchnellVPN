@@ -173,16 +173,26 @@ def probe_with_latency(
     `slice_ms` caps the time spent on a single endpoint. The delay test uses a
     short slice for a snappy number; the connection monitor passes a larger
     one so a slow-but-working server is not mistaken for a dead tunnel.
+
+    When no slice is requested, the *first* endpoint may take the whole
+    remaining budget: it pays for the fresh mux link and the remote-side
+    TLS handshake, which on a congested path can take ~9 s while every
+    later request rides the warm link. Capping it at the default 1.5 s
+    slice made working slow servers report "no connection" at connect time.
     """
     deadline = time.monotonic() + timeout_ms / 1000
     cap = (slice_ms if slice_ms is not None else PROBE_SLICE_MS) / 1000
 
-    for url in HTTP_ENDPOINTS:
+    for index, url in enumerate(HTTP_ENDPOINTS):
         left = deadline - time.monotonic()
         if left < 0.35:
             break
+        if index == 0 and slice_ms is None:
+            per = left
+        else:
+            per = min(left, cap)
         try:
-            latency = _http_get_through_socks(url, socks_port, min(left, cap))
+            latency = _http_get_through_socks(url, socks_port, per)
             if latency is not None:
                 return latency
         except (OSError, ssl.SSLError, ValueError):
@@ -254,7 +264,7 @@ def probe_http_proxy(proxy_port: int = 10809, timeout_ms: int = 4000) -> Optiona
         if left < 0.35:
             break
         try:
-            latency = _http_get_via_proxy(url, proxy_port, min(left, 4.0))
+            latency = _http_get_via_proxy(url, proxy_port, min(left, 8.0))
             if latency is not None:
                 return latency
         except (OSError, ValueError):
@@ -264,7 +274,7 @@ def probe_http_proxy(proxy_port: int = 10809, timeout_ms: int = 4000) -> Optiona
         if left < 0.5:
             break
         try:
-            latency = _https_via_proxy(host, 443, proxy_port, min(left, 4.0))
+            latency = _https_via_proxy(host, 443, proxy_port, min(left, 8.0))
             if latency is not None:
                 return latency
         except (OSError, ssl.SSLError, ValueError):
@@ -286,7 +296,7 @@ def probe_https_proxy(proxy_port: int = 10809, timeout_ms: int = 3000) -> Option
         if left < 0.5:
             break
         try:
-            latency = _https_via_proxy(host, 443, proxy_port, min(left, 4.0))
+            latency = _https_via_proxy(host, 443, proxy_port, min(left, 8.0))
             if latency is not None:
                 return latency
         except (OSError, ssl.SSLError, ValueError):

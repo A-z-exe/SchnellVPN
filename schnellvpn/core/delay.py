@@ -18,7 +18,11 @@ from .runner import XrayError, XrayProcess
 
 # Restored to the v1.7.2 budget: 1.2 s was shorter than a TLS + HTTP round
 # trip through a distant server, so working configs were reported as dashes.
-MAX_MS = 4000
+# Raised to 12 s: on a congested path the *first* request pays for the fresh
+# mux link plus the remote-side TLS handshake (measured ~9 s), so a 4 s
+# budget turned working servers back into dashes. Fast servers still answer
+# in under a second; only a truly dead config burns the whole budget.
+MAX_MS = 12000
 # Starting one temporary core with dozens of inbounds is slower than a normal
 # connect (Windows 7 + antivirus can take several seconds); a 5 s cap turned a
 # slow start into "the delay engine failed" and left every row as a dash.

@@ -73,7 +73,7 @@ class TunnelClient:
         socks_port: int = SOCKS_PORT,
         http_port: int = HTTP_PORT,
         use_system_proxy: bool = True,
-        probe_timeout: int = 8000,
+        probe_timeout: int = 15000,
     ) -> int:
         if self.runner.running:
             self.disconnect()
@@ -111,20 +111,25 @@ class TunnelClient:
 
         self.socks_port, self.http_port = socks, http
 
+        # 15 s so the first request can pay for the fresh mux link plus the
+        # remote-side TLS handshake (~9 s on a congested path). Fast servers
+        # still answer in under a second; a dead one costs the full budget.
         latency = probe_with_latency(socks, probe_timeout)
         if latency is None:
             detail = self.runner.logs(3000).strip()
             self.runner.stop()
             raise TunnelError("probe_failed", detail)
 
-        if probe_http_proxy(http) is None:
+        # The socks probe above warmed the mux link; 8 s is a safety net for
+        # the (rare) case where the idle link was closed in between.
+        if probe_http_proxy(http, 8000) is None:
             self.runner.stop()
             raise TunnelError("proxy_probe_failed")
 
         # Plain http:// can pass while every https:// page hangs (a stale core
         # on the local ports, blocked remote egress, DPI). Verify the path a
         # browser actually uses before telling the user the tunnel works.
-        if probe_https_proxy(http) is None:
+        if probe_https_proxy(http, 8000) is None:
             detail = self.runner.logs(3000).strip()
             self.runner.stop()
             raise TunnelError("https_probe_failed", detail)
