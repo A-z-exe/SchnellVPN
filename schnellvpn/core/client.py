@@ -34,7 +34,8 @@ class TunnelClient:
         self.connected = False
         self.stats_port: Optional[int] = None
         # Ports actually in use. They normally match the settings, but can move
-        # when another program owns 10808/10809 (v2rayN uses those defaults).
+        # when another program owns the preferred pair; the defaults now
+        # avoid v2rayN's 10808-range entirely.
         self.socks_port = SOCKS_PORT
         self.http_port = HTTP_PORT
 

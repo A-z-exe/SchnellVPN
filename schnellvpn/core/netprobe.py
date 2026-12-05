@@ -92,7 +92,7 @@ def _status_code(head: bytes) -> Optional[int]:
 def socks5_connect(
     host: str,
     port: int,
-    socks_port: int = 10808,
+    socks_port: int = 20808,
     timeout: float = 3.0,
     socks_host: str = "127.0.0.1",
 ) -> socket.socket:
@@ -160,7 +160,7 @@ def _http_get_through_socks(
 
 
 def probe_with_latency(
-    socks_port: int = 10808,
+    socks_port: int = 20808,
     timeout_ms: int = 1200,
     slice_ms: Optional[int] = None,
 ) -> Optional[int]:
@@ -200,7 +200,7 @@ def probe_with_latency(
     return None
 
 
-def probe(socks_port: int = 10808, timeout_ms: int = 1200) -> bool:
+def probe(socks_port: int = 20808, timeout_ms: int = 1200) -> bool:
     return probe_with_latency(socks_port, timeout_ms) is not None
 
 
@@ -252,7 +252,7 @@ def _https_via_proxy(
         return max(1, int((time.monotonic() - started) * 1000))
 
 
-def probe_http_proxy(proxy_port: int = 10809, timeout_ms: int = 4000) -> Optional[int]:
+def probe_http_proxy(proxy_port: int = 20809, timeout_ms: int = 4000) -> Optional[int]:
     """Real request through the HTTP inbound, like a browser would make.
 
     Plain-HTTP absolute URIs are tried first; some servers drop port 80
@@ -282,7 +282,7 @@ def probe_http_proxy(proxy_port: int = 10809, timeout_ms: int = 4000) -> Optiona
     return None
 
 
-def probe_https_proxy(proxy_port: int = 10809, timeout_ms: int = 3000) -> Optional[int]:
+def probe_https_proxy(proxy_port: int = 20809, timeout_ms: int = 3000) -> Optional[int]:
     """CONNECT + a real TLS handshake, the path every https page takes.
 
     A tunnel can carry plain http:// traffic while every https:// page hangs

@@ -8,8 +8,11 @@ from typing import Any, Optional
 
 from .links import LinkError, is_local_host, parse_outbound
 
-SOCKS_PORT = 10808
-HTTP_PORT = 10809
+# 20808/20809 stay clear of the 10808-range that foreign tools (v2rayN and
+# friends) default to, so co-existing programs never collide with the first
+# attempt; client.py still falls back to the next free pair if busy.
+SOCKS_PORT = 20808
+HTTP_PORT = 20809
 
 # Xray only accepts plain VLESS/Trojan (no TLS/Reality, no VLESS encryption)
 # for private, loopback or link-local addresses; anything else aborts the whole

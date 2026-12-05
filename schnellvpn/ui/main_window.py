@@ -1624,8 +1624,8 @@ class MainWindow(QMainWindow):
         seq = self._conn_seq
         recovering = self._recovering
         settings = self.store.settings
-        socks = int(settings.get("socks_port", 10808))
-        http = int(settings.get("http_port", 10809))
+        socks = int(settings.get("socks_port", 20808))
+        http = int(settings.get("http_port", 20809))
         use_proxy = bool(settings.get("use_system_proxy", True))
 
         self._busy = True
@@ -1673,7 +1673,7 @@ class MainWindow(QMainWindow):
         self._flow_warning = False
         self._failed_servers.clear()
         self.delays[server.id] = latency
-        requested = int(self.store.get_setting("socks_port", 10808))
+        requested = int(self.store.get_setting("socks_port", 20808))
         if self.client.socks_port != requested:
             self._log(
                 f"local port {requested} was busy; using SOCKS "
@@ -1784,7 +1784,7 @@ class MainWindow(QMainWindow):
             return
         self._monitoring = True
         # Use the ports the tunnel actually bound: they can differ from the
-        # settings when 10808/10809 were owned by another program.
+        # settings when the preferred ports were owned by another program.
         socks = self.client.socks_port
         http = self.client.http_port
 

@@ -266,9 +266,9 @@ class SettingsDialog(BaseDialog):
         index = self.theme.findData(settings.get("theme", "dark"))
         self.theme.setCurrentIndex(max(0, index))
 
-        self.socks = QLineEdit(str(settings.get("socks_port", 10808)))
+        self.socks = QLineEdit(str(settings.get("socks_port", 20808)))
         self.socks.setValidator(QIntValidator(1024, 65535, self))
-        self.http = QLineEdit(str(settings.get("http_port", 10809)))
+        self.http = QLineEdit(str(settings.get("http_port", 20809)))
         self.http.setValidator(QIntValidator(1024, 65535, self))
 
         self.system_proxy = QCheckBox(self.tr_("use_system_proxy"))
@@ -387,8 +387,8 @@ class SettingsDialog(BaseDialog):
         return {
             "language": self.language.currentData(),
             "theme": self.theme.currentData(),
-            "socks_port": port(self.socks, int(self.settings.get("socks_port", 10808))),
-            "http_port": port(self.http, int(self.settings.get("http_port", 10809))),
+            "socks_port": port(self.socks, int(self.settings.get("socks_port", 20808))),
+            "http_port": port(self.http, int(self.settings.get("http_port", 20809))),
             "use_system_proxy": self.system_proxy.isChecked(),
             "minimize_to_tray": self.tray.isChecked(),
             "smart_connect": self.smart_connect.isChecked(),

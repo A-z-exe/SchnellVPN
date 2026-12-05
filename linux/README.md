@@ -4,7 +4,7 @@ The same Python client as the Windows build, packaged for Linux desktops:
 subscriptions, profiles, real ping/delay tests, verified data flow and a system
 proxy, with the Xray-core engine bundled.
 
-> Status: stable (1.7.6). Works on X11 and Wayland desktops with Qt 6; the system
+> Status: stable (1.7.7). Works on X11 and Wayland desktops with Qt 6; the system
 > proxy is applied through GSettings (GNOME and anything that follows
 > `org.gnome.system.proxy`). TUN mode, split tunneling and a KDE-only proxy
 > backend are not implemented yet.
@@ -25,8 +25,8 @@ single-file binary in the release is the same executable without an installer.
 
 On connect the client sets:
 
-- HTTP/HTTPS proxy `127.0.0.1:10809` (the exact port the app opened)
-- SOCKS proxy `127.0.0.1:10808`
+- HTTP/HTTPS proxy `127.0.0.1:20809` (the exact port the app opened)
+- SOCKS proxy `127.0.0.1:20808`
 - `ignore-hosts` for localhost and the private ranges, so LAN traffic never
   enters the tunnel
 
@@ -34,7 +34,7 @@ The previous settings are saved to `~/.config/SchnellVPN/run/proxy_backup.json`
 and restored on disconnect or on the next launch after a crash. Apps that read
 GSettings (GNOME apps, Firefox with "Use system proxy settings", Chromium via
 libproxy) pick the change up live. Without a GSettings schema the tunnel still
-comes up on 127.0.0.1:10808/10809 for manual configuration.
+comes up on 127.0.0.1:20808/20809 for manual configuration.
 
 ## Run from source
 
@@ -72,7 +72,7 @@ workflow builds the same artifacts on tags.
 - No TUN mode: only apps that honor the system proxy or your manual settings
   use the tunnel. A tun2socks helper needs root and is the next step.
 - KDE/XFCE store proxy settings in their own backends; set them manually to
-  `127.0.0.1:10809`.
+  `127.0.0.1:20809`.
 - Tray support needs a StatusNotifier host; without one, closing the window
   quits instead of hiding (so the app cannot get lost).
 - XHTTP links need the Xray 26.x bundles; release builds download the latest

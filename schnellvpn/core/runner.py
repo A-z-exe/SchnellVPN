@@ -74,7 +74,8 @@ def looks_like_ours(image: str, binary: Optional[Path] = None) -> bool:
     """True for an xray binary this app started, installed or portable.
 
     A crashed or force-killed run (an in-app update kills the old exe) leaves
-    xray.exe behind; it keeps 10808/10809 open, so the next core cannot bind.
+    xray.exe behind; it keeps its local ports open, so the next core cannot
+    bind.
     The app must then talk to the leftover, which still runs the old server.
     """
     if not image:
@@ -437,7 +438,7 @@ class XrayProcess:
 
         # Tie the child's lifetime to this process. Without this, an in-app
         # update (which only kills the app) or a crash leaves xray.exe running,
-        # holding 10808/10809 so the next start silently talks to the old core.
+        # holding its local ports, so the next start silently talks to the old core.
         _OWNED_PIDS.add(self.process.pid)
         _assign_job(self.process)
 

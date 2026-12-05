@@ -180,7 +180,7 @@ def restore_stale(data_dir: Optional[Path] = None) -> bool:
 
 
 class SystemProxy:
-    def __init__(self, port: int = 10809, data_dir: Optional[Path] = None):
+    def __init__(self, port: int = 20809, data_dir: Optional[Path] = None):
         self.port = port
         self.data_dir = Path(data_dir or app_data_dir())
         self._snapshot: Optional[dict] = None
