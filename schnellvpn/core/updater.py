@@ -36,6 +36,11 @@ class UpdateInfo:
     sha256: Optional[str]
     notes: str = ""
     size: int = 0
+    sha256_url: Optional[str] = None
+
+
+class UpdateCancelled(RuntimeError):
+    """Raised by download() when the user requests cancellation."""
 
 
 def version_parts(text: str) -> tuple[int, ...]:
@@ -104,6 +109,16 @@ def pick_release(releases: list[dict], current: str) -> Optional[UpdateInfo]:
         digest = str(asset.get("digest") or "")
         if digest.lower().startswith("sha256:"):
             digest = digest[7:]
+        # GitHub does not always expose a digest (it is effectively null in
+        # practice). Look for a sibling checksum asset so the download can still
+        # be validated by hash when the release publishes one.
+        sha256_url = None
+        asset_name = str(asset.get("name") or "")
+        for candidate in release.get("assets") or []:
+            cand_name = str(candidate.get("name") or "")
+            if cand_name == asset_name + ".sha256":
+                sha256_url = str(candidate.get("browser_download_url") or "")
+                break
         return UpdateInfo(
             version=".".join(str(part) for part in version_parts(tag)),
             tag=tag,
@@ -111,6 +126,7 @@ def pick_release(releases: list[dict], current: str) -> Optional[UpdateInfo]:
             sha256=digest or None,
             notes=str(release.get("body") or ""),
             size=int(asset.get("size") or 0),
+            sha256_url=sha256_url,
         )
     return None
 
@@ -190,6 +206,7 @@ def download(
     info: UpdateInfo,
     target_dir: Optional[Path] = None,
     progress: Optional[Progress] = None,
+    cancel: Optional[Callable[[], bool]] = None,
 ) -> Path:
     """Fetch the update to a .part file, verify it, then publish it.
 
@@ -201,13 +218,30 @@ def download(
     The final name only appears once the file is complete and verified, so an
     installer helper can never pick up a half-written exe. `progress` is called
     with (done, total) while bytes arrive so the UI can show a percentage.
+
+    `cancel` (when given) is polled between chunks; returning True aborts the
+    download with `UpdateCancelled` while leaving the `.part` file in place so
+    the next attempt can resume. `info.sha256_url`, if present, is fetched
+    once at the start so a published checksum asset can still be validated
+    even though GitHub's release API does not expose a digest.
     """
     target_dir = Path(target_dir or app_data_dir() / "updates")
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / f"SchnellVPN-{info.version}.exe"
     part = target.with_name(target.name + ".part")
+    # Best-effort: fetch a sibling checksum asset if the release published one
+    # and the release API did not expose a digest (the common case).
+    if not info.sha256 and getattr(info, "sha256_url", None):
+        try:
+            fetched = _fetch_sha256(info.sha256_url)
+            if fetched:
+                info.sha256 = fetched
+        except Exception:  # noqa: BLE001 - a failed hash fetch must not break it
+            pass
     error: Optional[Exception] = None
     for attempt in range(4):
+        if cancel is not None and cancel():
+            raise UpdateCancelled()
         if attempt:
             time.sleep(2)
         offset = part.stat().st_size if part.is_file() else 0
@@ -230,8 +264,10 @@ def download(
             headers["Range"] = f"bytes={offset}-"
         request = urllib.request.Request(info.url, headers=headers)
         try:
-            _fetch(request, part, offset, progress, info.size)
+            _fetch(request, part, offset, progress, info.size, cancel)
             _verify(info, part)
+        except UpdateCancelled:
+            raise
         except urllib.error.HTTPError as exc:
             if exc.code == 416:
                 # The .part file no longer matches the remote file; start clean.
@@ -284,6 +320,7 @@ def _fetch(
     offset: int = 0,
     progress: Optional[Progress] = None,
     total: int = 0,
+    cancel: Optional[Callable[[], bool]] = None,
 ) -> None:
     with _open(request, 30) as response:
         status = int(getattr(response, "status", 0) or 0)
@@ -296,6 +333,8 @@ def _fetch(
             last_report = 0.0
             _report(progress, done, total)
             while True:
+                if cancel is not None and cancel():
+                    raise UpdateCancelled()
                 chunk = response.read(256 * 1024)
                 if not chunk:
                     break
@@ -303,11 +342,23 @@ def _fetch(
                 if done > MAX_BYTES:
                     raise RuntimeError("update file is too large")
                 out.write(chunk)
+                out.flush()
                 now = time.monotonic()
                 if now - last_report >= 0.2:
                     _report(progress, done, total)
                     last_report = now
             _report(progress, done, total)
+
+
+def _fetch_sha256(url: str) -> Optional[str]:
+    """Fetch a sibling checksum asset, returning the first 64 hex chars or None."""
+    try:
+        with _open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), 10) as response:
+            text = response.read(4096).decode("ascii", "replace").strip()
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    match = re.search(r"\b([0-9a-fA-F]{64})\b", text)
+    return match.group(1) if match else None
 
 
 def _verify(info: UpdateInfo, part: Path) -> None:

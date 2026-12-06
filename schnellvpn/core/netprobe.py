@@ -7,6 +7,7 @@ request through the local SOCKS inbound, exactly like the Android client.
 
 from __future__ import annotations
 
+import ipaddress
 import socket
 import ssl
 import struct
@@ -49,6 +50,13 @@ HTTPS_ENDPOINTS = (
 # Windows report "no measurement", which is worse than a slightly slower one.
 MAX_PING_MS = 1200
 PROBE_SLICE_MS = 1500
+# Warm-up budget for a cold tunnel. The first request through a fresh link
+# pays for the mux setup plus the remote-side TLS handshake; on a congested
+# path that takes ~9 s, while the *second* request rides the warm link and is
+# a normal steady-state round trip. Cold-start probes (connect, delay table)
+# spend this budget only to prove data flows, then measure the second request
+# so the displayed number is not a cold-start cost.
+WARMUP_MS = 9000
 
 
 def _recv_exact(sock: socket.socket, count: int) -> bytes:
@@ -163,6 +171,7 @@ def probe_with_latency(
     socks_port: int = 20808,
     timeout_ms: int = 1200,
     slice_ms: Optional[int] = None,
+    warmup_ms: int = 0,
 ) -> Optional[int]:
     """Real request through the tunnel; total time never exceeds timeout_ms.
 
@@ -179,9 +188,49 @@ def probe_with_latency(
     TLS handshake, which on a congested path can take ~9 s while every
     later request rides the warm link. Capping it at the default 1.5 s
     slice made working slow servers report "no connection" at connect time.
+
+    With `warmup_ms > 0` (and no slice) the budget is split in two phases.
+    Phase 1 warms the tunnel without timing anything: the first endpoint
+    keeps the full warm-up budget, later endpoints keep the cap. Phase 2
+    times a second request on the endpoint that just answered, so the
+    returned number is a steady-state round trip instead of the cold-start
+    cost. If no endpoint answers inside the warm-up budget the tunnel is
+    dead and the probe returns None rather than a warm-up time.
     """
     deadline = time.monotonic() + timeout_ms / 1000
     cap = (slice_ms if slice_ms is not None else PROBE_SLICE_MS) / 1000
+
+    if warmup_ms > 0 and slice_ms is None:
+        warm_deadline = time.monotonic() + min(warmup_ms, timeout_ms) / 1000
+        warmed_url: Optional[str] = None
+        for index, url in enumerate(HTTP_ENDPOINTS):
+            left = warm_deadline - time.monotonic()
+            if left < 0.2:
+                break
+            per = left if index == 0 else min(left, cap)
+            try:
+                if _http_get_through_socks(url, socks_port, per) is not None:
+                    warmed_url = url
+                    break
+            except (OSError, ssl.SSLError, ValueError):
+                continue
+        if warmed_url is None:
+            # Nothing answered inside the warm-up budget: the tunnel does not
+            # carry data. Report it as dead, not as slow.
+            return None
+        attempts = 2
+        while attempts > 0:
+            left = deadline - time.monotonic()
+            if left < 0.35:
+                break
+            try:
+                latency = _http_get_through_socks(warmed_url, socks_port, left)
+            except (OSError, ssl.SSLError, ValueError):
+                latency = None
+            if latency is not None:
+                return latency
+            attempts -= 1
+        return None
 
     for index, url in enumerate(HTTP_ENDPOINTS):
         left = deadline - time.monotonic()
@@ -370,6 +419,84 @@ def internet_available(timeout: float = 1.5) -> bool:
         except OSError:
             continue
     return False
+
+
+# Best-effort public-IP providers; the check survives any one of them being
+# down. Only valid addresses are accepted, so an error page can never
+# masquerade as an IP.
+IP_PROVIDERS = ("api.ipify.org", "ifconfig.me", "icanhazip.com", "ipinfo.io")
+
+
+def _read_http_body(sock: socket.socket, limit: int = 4096) -> bytes:
+    """Read a small response body that ends with the server's close."""
+    buf = b""
+    while len(buf) < limit:
+        chunk = sock.recv(1024)
+        if not chunk:
+            break
+        buf += chunk
+        sep = buf.find(b"\r\n\r\n")
+        if sep != -1 and len(buf) > sep + 4:
+            break
+    sep = buf.find(b"\r\n\r\n")
+    if sep == -1:
+        return b""
+    return buf[sep + 4:]
+
+
+def _https_ip_body(
+    host: str, timeout: float, proxy_port: Optional[int] = None
+) -> bytes:
+    """GET https://host/ , through the local HTTP inbound when given."""
+    request = (
+        f"GET / HTTP/1.1\r\nHost: {host}\r\n"
+        "User-Agent: SchnellVPN-Windows\r\nConnection: close\r\n\r\n"
+    ).encode("ascii")
+    if proxy_port is not None:
+        with socket.create_connection(("127.0.0.1", proxy_port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(
+                (
+                    f"CONNECT {host}:443 HTTP/1.1\r\n"
+                    f"Host: {host}:443\r\n\r\n"
+                ).encode("ascii")
+            )
+            code = _status_code(_read_head(sock))
+            if code is None or not 200 <= code < 300:
+                return b""
+            context = ssl.create_default_context()
+            with context.wrap_socket(sock, server_hostname=host) as tls:
+                tls.settimeout(timeout)
+                tls.sendall(request)
+                return _read_http_body(tls)
+    with socket.create_connection((host, 443), timeout=timeout) as raw:
+        raw.settimeout(timeout)
+        context = ssl.create_default_context()
+        with context.wrap_socket(raw, server_hostname=host) as tls:
+            tls.settimeout(timeout)
+            tls.sendall(request)
+            return _read_http_body(tls)
+
+
+def public_ip(timeout: float = 6.0, proxy_port: Optional[int] = None) -> Optional[str]:
+    """Best-effort public IP, optionally through the local HTTP inbound.
+
+    The proxy-bound value is the tunnel's egress address; the direct value
+    (raw sockets bypass the WinINET system proxy on Windows) is what the
+    user's own traffic shows when it does not use the proxy at all.
+    """
+    for host in IP_PROVIDERS:
+        try:
+            body = _https_ip_body(host, timeout, proxy_port)
+        except (OSError, ssl.SSLError, ValueError):
+            continue
+        text = body.decode("ascii", "ignore").strip()
+        try:
+            ipaddress.ip_address(text)
+        except ValueError:
+            continue
+        return text
+    return None
 
 
 def can_connect(port: int, host: str = "127.0.0.1", timeout: float = 0.25) -> bool:

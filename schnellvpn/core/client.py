@@ -8,6 +8,7 @@ from typing import Optional
 from .config import HTTP_PORT, SOCKS_PORT, build_config
 from .links import LinkError
 from .netprobe import (
+    WARMUP_MS,
     free_port,
     free_port_pair,
     internet_available,
@@ -15,6 +16,7 @@ from .netprobe import (
     probe_http_proxy,
     probe_https_proxy,
     probe_with_latency,
+    public_ip,
 )
 from .runner import XrayError, XrayProcess
 from .sysproxy import SystemProxy, restore_stale
@@ -112,10 +114,14 @@ class TunnelClient:
 
         self.socks_port, self.http_port = socks, http
 
-        # 15 s so the first request can pay for the fresh mux link plus the
-        # remote-side TLS handshake (~9 s on a congested path). Fast servers
-        # still answer in under a second; a dead one costs the full budget.
-        latency = probe_with_latency(socks, probe_timeout)
+        # Split the 15 s connect budget: up to 9 s warms a cold tunnel
+        # unmeasured (the first request pays for the fresh mux link plus the
+        # remote-side TLS handshake), then the number returned is a second,
+        # steady-state request on the warm link. Small budgets keep the old
+        # single-phase liveness behavior, where the first endpoint takes the
+        # whole budget.
+        warmup = WARMUP_MS if probe_timeout >= 12000 else 0
+        latency = probe_with_latency(socks, probe_timeout, warmup_ms=warmup)
         if latency is None:
             detail = self.runner.logs(3000).strip()
             self.runner.stop()
@@ -157,6 +163,25 @@ class TunnelClient:
 
     def probe(self, socks_port: int = SOCKS_PORT, timeout_ms: int = 4000) -> Optional[int]:
         return probe_with_latency(socks_port, timeout_ms)
+
+    def verify_public_ip(
+        self, timeout: float = 6.0
+    ) -> tuple[Optional[str], Optional[str]]:
+        """(tunnel egress IP, direct egress IP); either side may be None.
+
+        Both are best effort: the tunnel side goes through the local HTTP
+        inbound (the address the tunnel egresses from), the direct side uses
+        raw sockets that bypass the WinINET system proxy (the address a
+        bypassing app would still show). The connect flow already proved the
+        tunnel carries data; this only adds an egress address the UI can
+        compare against what the user sees.
+        """
+        tunnel_ip = (
+            public_ip(timeout=timeout, proxy_port=self.http_port)
+            if self.http_port
+            else None
+        )
+        return tunnel_ip, public_ip(timeout=timeout)
 
     def logs(self, max_bytes: int = 20000) -> str:
         return self.runner.logs(max_bytes)

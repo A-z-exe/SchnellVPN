@@ -392,3 +392,107 @@ def test_lock_owner_reads_a_utf16_pid(tmp_path):
     lock = tmp_path / "schnellvpn-update.lock"
     lock.write_bytes(str(os.getpid()).encode("utf-16"))
     assert _updater._lock_owner(lock) == os.getpid()
+
+
+def test_download_cancel_keeps_the_part_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(_updater.time, "sleep", lambda *_: None)
+    digest = hashlib.sha256(PAYLOAD).hexdigest()
+    info = _local_info(tmp_path, digest, size=len(PAYLOAD))
+    state = {"cancelled": False}
+
+    class Slow:
+        """Streams the payload in CDN-sized chunks, like the real one."""
+
+        def __init__(self):
+            self.pos = 0
+
+        def read(self, size: int = -1) -> bytes:
+            start = self.pos
+            self.pos = min(self.pos + 256 * 1024, len(PAYLOAD))
+            state["cancelled"] = True  # the user hits Cancel
+            return PAYLOAD[start : self.pos]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(_updater, "_open", lambda *_args: Slow())
+    with pytest.raises(_updater.UpdateCancelled):
+        _updater.download(info, tmp_path / "updates", cancel=lambda: state["cancelled"])
+    part = tmp_path / "updates" / "SchnellVPN-9.9.9.exe.part"
+    # Exactly one chunk arrived before the cancel; it must survive so the
+    # next attempt resumes instead of starting over.
+    assert part.is_file()
+    assert part.stat().st_size == 256 * 1024
+    assert not (tmp_path / "updates" / "SchnellVPN-9.9.9.exe").exists()
+
+
+def test_download_resumes_after_a_cancelled_attempt(tmp_path, monkeypatch):
+    monkeypatch.setattr(_updater.time, "sleep", lambda *_: None)
+    digest = hashlib.sha256(PAYLOAD).hexdigest()
+    info = _local_info(tmp_path, digest, size=len(PAYLOAD))
+    part = tmp_path / "updates" / "SchnellVPN-9.9.9.exe.part"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(PAYLOAD[: 256 * 1024])  # the kept chunk from a cancelled run
+
+    seen_ranges = []
+
+    def fake_open(request, timeout):
+        header = request.get_header("Range")
+        seen_ranges.append(header)
+        return _FakeResponse(PAYLOAD[256 * 1024 :], 206)
+
+    monkeypatch.setattr(_updater, "_open", fake_open)
+    target = _updater.download(info, tmp_path / "updates")
+    assert target.read_bytes() == PAYLOAD
+    assert seen_ranges == [f"bytes={256 * 1024}-"]
+
+
+def test_download_fetches_a_published_checksum_asset(tmp_path, monkeypatch):
+    monkeypatch.setattr(_updater.time, "sleep", lambda *_: None)
+    digest = hashlib.sha256(PAYLOAD).hexdigest()
+    info = _local_info(tmp_path, None, size=len(PAYLOAD))
+    info.sha256_url = "https://example.invalid/SchnellVPN-9.9.9.exe.sha256"
+    fetched = []
+    monkeypatch.setattr(
+        _updater, "_fetch_sha256", lambda url: fetched.append(url) or digest
+    )
+    target = _updater.download(info, tmp_path / "updates")
+    assert target.is_file()
+    assert fetched == ["https://example.invalid/SchnellVPN-9.9.9.exe.sha256"]
+
+
+def test_download_rejects_when_the_published_checksum_is_wrong(tmp_path, monkeypatch):
+    monkeypatch.setattr(_updater.time, "sleep", lambda *_: None)
+    info = _local_info(tmp_path, None, size=len(PAYLOAD))
+    info.sha256_url = "https://example.invalid/SchnellVPN-9.9.9.exe.sha256"
+    monkeypatch.setattr(_updater, "_fetch_sha256", lambda _url: "0" * 64)
+    try:
+        _updater.download(info, tmp_path / "updates")
+    except RuntimeError as exc:
+        assert "checksum" in str(exc)
+    else:
+        raise AssertionError("payload did not match the published checksum")
+    assert not (tmp_path / "updates" / "SchnellVPN-9.9.9.exe").exists()
+
+
+def test_pick_release_finds_a_sibling_checksum_asset():
+    release = _release(
+        "v9.9.9-windows-beta",
+        [_asset("SchnellVPN-9.9.9.exe"), _asset("SchnellVPN-9.9.9.exe.sha256")],
+    )
+    info = _updater.pick_release([release], "1.0.0")
+    assert info is not None
+    assert info.url.endswith("SchnellVPN-9.9.9.exe")
+    assert info.sha256_url == "https://example.invalid/SchnellVPN-9.9.9.exe.sha256"
+    assert info.sha256 is None
+
+
+def test_pick_release_without_a_checksum_asset_keeps_none():
+    release = _release("v9.9.9-windows-beta", [_asset("SchnellVPN-9.9.9.exe")])
+    info = _updater.pick_release([release], "1.0.0")
+    assert info is not None
+    assert info.sha256_url is None
+    assert info.sha256 is None

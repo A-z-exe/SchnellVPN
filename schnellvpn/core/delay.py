@@ -13,15 +13,16 @@ from typing import Optional
 from .config import build_delay_probe_config
 from .links import is_local_link
 from .models import VpnServer
-from .netprobe import free_base_port, probe_with_latency
+from .netprobe import WARMUP_MS, free_base_port, probe_with_latency
 from .runner import XrayError, XrayProcess
 
 # Restored to the v1.7.2 budget: 1.2 s was shorter than a TLS + HTTP round
 # trip through a distant server, so working configs were reported as dashes.
-# Raised to 12 s: on a congested path the *first* request pays for the fresh
-# mux link plus the remote-side TLS handshake (measured ~9 s), so a 4 s
-# budget turned working servers back into dashes. Fast servers still answer
-# in under a second; only a truly dead config burns the whole budget.
+# The warm-up phase keeps the large budget it needs: the *first* request
+# through a fresh tunnel pays for the mux link plus the remote-side TLS
+# handshake (~9 s on a congested path). That cost is not the server's delay,
+# so it is spent unmeasured (WARMUP_MS) and the number shown in the delay
+# table is the time of a second, steady-state request in the remainder.
 MAX_MS = 12000
 # Starting one temporary core with dozens of inbounds is slower than a normal
 # connect (Windows 7 + antivirus can take several seconds); a 5 s cap turned a
@@ -97,7 +98,7 @@ def measure_delays(
             if port is None:
                 return None
             try:
-                latency = probe_with_latency(port, MAX_MS)
+                latency = probe_with_latency(port, MAX_MS, warmup_ms=WARMUP_MS)
             except Exception:  # noqa: BLE001
                 return None
             return latency if latency is not None and 1 <= latency <= MAX_MS else None

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QSystemTrayIcon,
     QToolButton,
@@ -106,9 +107,51 @@ class Task(QObject):
         try:
             result = self._fn()
         except Exception as exc:  # noqa: BLE001 - surfaced in the UI
-            self.err.emit(exc)
+            try:
+                self.err.emit(exc)
+            except RuntimeError:
+                # The window went away while this ran; the result is dropped.
+                return
             return
-        self.ok.emit(result)
+        try:
+            self.ok.emit(result)
+        except RuntimeError:
+            pass  # UI destroyed mid-task; nothing left to deliver to
+
+
+class _UpdateProgressDialog(QDialog):
+    """Modal progress window over the main app during an update download."""
+
+    cancelled = Signal()
+
+    def __init__(self, parent, version: str):
+        super().__init__(parent)
+        self._lang = parent.lang
+        self.setWindowTitle(t(self._lang, "downloading_update", version=version))
+        self.setModal(True)
+        self.setFixedSize(400, 150)
+        layout = QVBoxLayout(self)
+        self._label = QLabel(
+            t(self._lang, "downloading_update_progress", version=version, percent=0),
+            self,
+        )
+        layout.addWidget(self._label)
+        self._bar = QProgressBar(self)
+        self._bar.setRange(0, 100)
+        layout.addWidget(self._bar)
+        self._cancel = QPushButton(t(self._lang, "cancel"), self)
+        self._cancel.clicked.connect(self._on_cancel)
+        layout.addWidget(self._cancel)
+
+    def set_progress(self, percent: int, done: int, total: int) -> None:
+        self._bar.setValue(max(0, min(100, int(percent))))
+        self._label.setText(
+            t(self._lang, "downloading_update_progress", version="", percent=percent)
+        )
+
+    def _on_cancel(self) -> None:
+        self._cancel.setEnabled(False)
+        self.cancelled.emit()
 
 
 class MainWindow(QMainWindow):
@@ -147,6 +190,8 @@ class MainWindow(QMainWindow):
         self._pending_update: Optional[updater.UpdateInfo] = None
         self._installing = False
         self._download_percent = -1
+        self._update_dialog = None
+        self._cancel_update = False
         self._address_cache: dict[str, str] = {}
         self._sort_column = -1
         self._sort_desc = False
@@ -1332,12 +1377,24 @@ class MainWindow(QMainWindow):
     def _download_update(self, info: updater.UpdateInfo) -> None:
         self.update_button.setEnabled(False)
         self._download_percent = -1
+        self._cancel_update = False
         self._set_hint(t(self.lang, "downloading_update", version=info.version))
+        dialog = _UpdateProgressDialog(self, info.version)
+        self._update_dialog = dialog
+        dialog.cancelled.connect(self._on_update_cancel)
+        dialog.show()
         self._start_task(
-            lambda: updater.download(info, progress=self._emit_update_progress),
+            lambda: updater.download(
+                info,
+                progress=self._emit_update_progress,
+                cancel=lambda: self._cancel_update,
+            ),
             self._update_downloaded,
             self._update_download_failed,
         )
+
+    def _on_update_cancel(self) -> None:
+        self._cancel_update = True
 
     def _emit_update_progress(self, done: int, total: int) -> None:
         # Worker thread: hand the numbers to the UI thread through a signal.
@@ -1362,9 +1419,13 @@ class MainWindow(QMainWindow):
         self._set_hint(
             t(self.lang, "downloading_update_progress", version=version, percent=percent)
         )
+        dialog = self._update_dialog
+        if dialog is not None:
+            dialog.set_progress(percent, done, total)
 
     def _update_downloaded(self, path: Path) -> None:
         self.update_button.setEnabled(True)
+        self._close_update_dialog()
         if self._installing:
             return
         info = self._pending_update
@@ -1376,6 +1437,8 @@ class MainWindow(QMainWindow):
             t(self.lang, "restart_for_update"),
         )
         if answer != QMessageBox.Yes:
+            # Keep the verified file: the next Update click will download()
+            # again, find the complete .part, and resume from here.
             return
         self._installing = True
         self.update_button.setEnabled(False)
@@ -1398,7 +1461,21 @@ class MainWindow(QMainWindow):
 
     def _update_download_failed(self, exc: Exception) -> None:
         self.update_button.setEnabled(True)
+        self._close_update_dialog()
+        if isinstance(exc, updater.UpdateCancelled):
+            self._cancel_update = False
+            self._set_hint(t(self.lang, "update_cancelled"))
+            return
         self._set_hint(f"{t(self.lang, 'update_failed')}: {exc}")
+
+    def _close_update_dialog(self) -> None:
+        dialog = self._update_dialog
+        self._update_dialog = None
+        if dialog is not None:
+            try:
+                dialog.close()
+            except RuntimeError:
+                pass
 
     # ------------------------------------------------------------------ notices
 
@@ -1685,7 +1762,37 @@ class MainWindow(QMainWindow):
         self._refresh_metrics()
         self._start_monitor()
         self._speed_start()
+        # The tunnel probe above already proved data flows through the
+        # tunnel. Fetching both egress IPs is best-effort evidence for the
+        # "connected but the public IP did not change" case; it can only
+        # refine the hint, never demote a verified connection.
+        verify = getattr(self.client, "verify_public_ip", None)
+        if callable(verify):
+            self._start_task(
+                verify,
+                self._public_ip_done,
+                lambda _exc: None,
+            )
         self._update_tray()
+
+    def _public_ip_done(self, result: tuple) -> None:
+        if self.state != STATE_CONNECTED:
+            return
+        tunnel_ip, direct_ip = result
+        self._log(f"public ip: tunnel {tunnel_ip or '?'}, direct {direct_ip or '?'}")
+        if tunnel_ip and direct_ip and tunnel_ip == direct_ip:
+            # The tunnel egresses from the user's own address: a local link or
+            # a pass-through outbound. The IP not changing is expected, and the
+            # hint says so instead of promising a VPN effect.
+            self._set_hint(t(self.lang, "ip_same", ip=tunnel_ip))
+        elif not tunnel_ip or not direct_ip:
+            # Unverifiable here; keep the verified connection but point at
+            # the usual bypass causes when the user's own IP still shows.
+            self._set_hint(t(self.lang, "ip_unverified"))
+        else:
+            self._set_hint(
+                t(self.lang, "ip_verified", tunnel=tunnel_ip, direct=direct_ip)
+            )
 
     def _connect_failed(self, exc: Exception) -> None:
         self._busy = False
