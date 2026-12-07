@@ -25,8 +25,16 @@ import javax.net.ssl.SSLSocketFactory
  */
 object PingTester {
 
-    /** Hard ceiling for one measurement; the UI should show a result within ~1s. */
-    const val MAX_PING_MS = 1200
+    /**
+     * Hard ceiling for one measurement.
+     *
+     * 1.7.3-1.7.9 cut this to 1200 ms to make the list feel fast, but a cold
+     * TLS handshake to a European server over Iranian mobile data regularly
+     * needs 2-3 s (DPI, retransmits). Healthy configs were then reported as
+     * "Timeout". 4000 ms is the 1.6.9 value that worked; a fast server still
+     * returns in well under a second, the cap only bounds the slow ones.
+     */
+    const val MAX_PING_MS = 4000
 
     private fun remainingMs(deadline: Long): Int =
         ((deadline - System.nanoTime()) / 1_000_000L).toInt().coerceAtLeast(1)
@@ -44,7 +52,7 @@ object PingTester {
     fun tcpPing(
         host: String,
         port: Int,
-        timeoutMs: Int = 1000,
+        timeoutMs: Int = 3000,
         network: Network? = null
     ): Int? = try {
         val addr = InetAddress.getByName(host)

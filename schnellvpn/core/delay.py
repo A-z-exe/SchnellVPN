@@ -11,9 +11,14 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from .config import build_delay_probe_config
-from .links import is_local_link
+from .links import endpoint_of, is_local_link
 from .models import VpnServer
-from .netprobe import WARMUP_MS, free_base_port, probe_with_latency
+from .netprobe import (
+    WARMUP_MS,
+    free_base_port,
+    probe_with_latency,
+    resolve_ipv4,
+)
 from .runner import XrayError, XrayProcess
 
 # Restored to the v1.7.2 budget: 1.2 s was shorter than a TLS + HTTP round
@@ -35,6 +40,28 @@ def _bad_outbound_index(detail: str) -> Optional[int]:
     """Xray names the outbound it refused, e.g. tag delay_out_2."""
     match = _BAD_OUTBOUND.search(detail)
     return int(match.group(1)) if match else None
+
+
+def _resolved_hosts(links: list[str]) -> dict[str, str]:
+    """Resolve every distinct endpoint host in parallel (OS resolver).
+
+    A delay probe core must not stall on the same public-resolver NXDOMAIN that
+    broke the tunnel (.ir domains); pinning the A record makes every row usable.
+    """
+    hosts: list[str] = []
+    for link in links:
+        endpoint = endpoint_of(link)
+        if endpoint and endpoint[0] and endpoint[0] not in hosts:
+            hosts.append(endpoint[0])
+    if not hosts:
+        return {}
+
+    resolved: dict[str, str] = {}
+    with ThreadPoolExecutor(max_workers=min(16, len(hosts))) as pool:
+        for host, ip in zip(hosts, pool.map(resolve_ipv4, hosts)):
+            if ip:
+                resolved[host] = ip
+    return resolved
 
 
 def measure_delays(
@@ -66,13 +93,16 @@ def measure_delays(
     if base_port is None:
         return None
 
+    resolved_hosts = _resolved_hosts(links)
     core = runner or XrayProcess()
     remaining = list(range(len(links)))  # indexes into links
     active_ports: list[Optional[int]] = []
     while True:
         active = [links[index] for index in remaining]
         try:
-            config, active_ports = build_delay_probe_config(active, base_port)
+            config, active_ports = build_delay_probe_config(
+                active, base_port, resolved_hosts=resolved_hosts
+            )
         except Exception:  # noqa: BLE001 - a malformed config means no probe
             return None
         used_ports = [port for port in active_ports if port]

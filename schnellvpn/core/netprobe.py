@@ -11,12 +11,49 @@ import ipaddress
 import socket
 import ssl
 import struct
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 from urllib.parse import urlsplit
 
 from .links import endpoint_of, is_local_host, security_of, server_name_of
+
+
+def resolve_ipv4(host: str, timeout: float = 2.0) -> Optional[str]:
+    """Resolve ``host`` with the OS resolver, hard-capped at ``timeout``.
+
+    Xray's built-in resolver only knows the servers in ``dns.servers``; some
+    ccTLDs (notably ``.ir``) answer NXDOMAIN there while the local resolver has
+    the record. ``getaddrinfo`` can block for seconds on a broken network, so it
+    runs in a daemon thread and this call never waits longer than ``timeout``.
+    """
+    host = (host or "").strip()
+    if not host:
+        return None
+    try:
+        ipaddress.ip_address(host)
+        return None  # already an IP literal
+    except ValueError:
+        pass
+
+    result: list[str] = []
+
+    def _work() -> None:
+        try:
+            infos = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
+        except OSError:
+            return
+        for info in infos:
+            address = info[4][0]
+            if address:
+                result.append(address)
+                return
+
+    worker = threading.Thread(target=_work, name="schnellvpn-dns", daemon=True)
+    worker.start()
+    worker.join(timeout)
+    return result[0] if result else None
 
 # Latency probes use the smallest possible response (204 No Content) and
 # prefer plain HTTP where TLS adds a full handshake to the measured time.

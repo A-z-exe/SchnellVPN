@@ -32,7 +32,15 @@ import java.net.Socket
 object RealDelayTester {
 
     private const val TAG = "SchnellVPN"
-    private const val MAX_MS = 1200
+    /**
+     * سقف اندازه‌گیری هر کانفیگ.
+     *
+     * 1.7.3-1.7.9 این مقدار 1200ms بود؛ ولی یک هستهٔ موقتِ تازه + handshake کامل
+     * TLS روی موبایل ایران تقریباً همیشه بیشتر از 1.2s می‌گیرد، پس کانفیگ‌های
+     * سالم هم «Timeout» می‌شدند. مقدار 1.6.9 (4000ms) اینجا برگردانده شده؛
+     * عدد نهایی همچنان زمان واقعی عبور ترافیک است، فقط سقف صبر بیشتر شده.
+     */
+    internal const val MAX_MS = 4000
     private const val BASE_PORT_CANDIDATES = 20
 
     private val callback = object : CoreCallbackHandler {
@@ -85,12 +93,14 @@ object RealDelayTester {
             controller.startLoop(config, 0)
             started = true
 
-            // صبر تا بالا آمدن SOCKS های موقت (حداکثر ~1.2 ثانیه)
+            // صبر تا بالا آمدن SOCKS های موقت (حداکثر ~4 ثانیه، مثل 1.6.9).
+            // روی گوشی‌های ضعیف/شبکه کند، بالا آمدن هستهٔ موقت با 1.2 ثانیه
+            // تمام نمی‌شد و نتیجه «همه Timeout» می‌شد.
             val usedPorts = ports.filterNotNull()
             var ready = false
-            for (attempt in 0 until 24) {
+            for (attempt in 0 until 40) {
                 if (usedPorts.all { canConnect(it) }) { ready = true; break }
-                delay(50)
+                delay(100)
             }
             if (!ready && usedPorts.none { canConnect(it) }) return@withContext null
 

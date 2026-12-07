@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from .links import LinkError, is_local_host, parse_outbound
 
@@ -13,6 +13,23 @@ from .links import LinkError, is_local_host, parse_outbound
 # attempt; client.py still falls back to the next free pair if busy.
 SOCKS_PORT = 20808
 HTTP_PORT = 20809
+
+# Resolver order matters: Xray asks the first server.
+#
+# "localhost" is Xray's special value for the operating system's resolver.
+# That is what v2rayN uses, and it is the only way some ccTLD domains resolve:
+# public resolvers answer NXDOMAIN for domains such as
+# colourpalette.chapjavan.ir while the local/ISP resolver has the record. The
+# hardcoded 1.1.1.1-only list is the reason 1.7.9 failed with
+# "app/dns: record not found" where v2rayN connected.
+#
+# The public resolvers stay behind it as fallback for networks whose system
+# resolver is broken or hijacked.
+_DNS_SERVERS = ("localhost", "1.1.1.1", "8.8.8.8", "9.9.9.9", "1.0.0.1")
+
+
+def _dns_section() -> dict[str, Any]:
+    return {"servers": list(_DNS_SERVERS)}
 
 # Xray only accepts plain VLESS/Trojan (no TLS/Reality, no VLESS encryption)
 # for private, loopback or link-local addresses; anything else aborts the whole
@@ -107,6 +124,7 @@ def build_config(
     socks_port: int = SOCKS_PORT,
     http_port: int = HTTP_PORT,
     api_port: Optional[int] = None,
+    resolved_address: Optional[str] = None,
 ) -> dict[str, Any]:
     outbound = parse_outbound(link)
     outbound["tag"] = "proxy"
@@ -116,6 +134,12 @@ def build_config(
             "Xray refuses VLESS without TLS/Reality on a public IP; "
             "use the TLS or Reality version of this server link"
         )
+    # Pin an address the operating system already resolved. Xray keeps using
+    # this IP and never asks its own DNS again; SNI/Host stay in streamSettings,
+    # so TLS/Reality are unaffected.
+    pin = _usable_pin(address, resolved_address)
+    if pin and _pin_preserves_tls(outbound):
+        _set_endpoint_address(outbound, pin)
 
     inbounds: list[dict[str, Any]] = [_socks_inbound(socks_port)]
     if 1 <= http_port <= 65535:
@@ -125,7 +149,7 @@ def build_config(
         "log": {"access": "", "error": "", "loglevel": "warning"},
         "inbounds": inbounds,
         "outbounds": [outbound, _direct_outbound(), _block_outbound()],
-        "dns": {"servers": ["1.1.1.1", "8.8.8.8"]},
+        "dns": _dns_section(),
         "routing": {
             "domainStrategy": "AsIs",
             "rules": [
@@ -149,9 +173,15 @@ def build_config(
 
 
 def build_delay_probe_config(
-    links: list[str], base_port: int
+    links: list[str],
+    base_port: int,
+    resolved_hosts: Optional[Mapping[str, str]] = None,
 ) -> tuple[dict[str, Any], list[Optional[int]]]:
     """One SOCKS inbound per link so each config's real delay can be measured.
+
+    ``resolved_hosts`` maps host -> IPv4 the OS resolver returned; those hosts
+    are pinned in the outbound (SNI preserved) so a delay probe does not depend
+    on Xray's own DNS.
 
     Returns the config and per-link ports (None = local/invalid, nothing to probe).
     """
@@ -177,6 +207,10 @@ def build_delay_probe_config(
         ):
             ports.append(None)
             continue
+
+        pin = _usable_pin(address, (resolved_hosts or {}).get(address))
+        if pin and _pin_preserves_tls(outbound):
+            _set_endpoint_address(outbound, pin)
 
         in_tag = f"delay_in_{index}"
         out_tag = f"delay_out_{index}"
@@ -206,7 +240,7 @@ def build_delay_probe_config(
             "log": {"loglevel": "warning"},
             "inbounds": inbounds,
             "outbounds": outbounds,
-            "dns": {"servers": ["1.1.1.1", "8.8.8.8"]},
+            "dns": _dns_section(),
             "routing": {"domainStrategy": "AsIs", "rules": rules},
         },
         ports,
@@ -222,6 +256,56 @@ def _endpoint_host(outbound: dict[str, Any]) -> Optional[str]:
     if not entries:
         return None
     return str(entries[0].get("address") or "") or None
+
+
+def _is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _usable_pin(host: Optional[str], resolved: Optional[str]) -> Optional[str]:
+    """A pin is only used for a domain -> globally routable IPv4 pair.
+
+    ``is_global`` rejects ISP block-page answers (10.10.34.34), CGNAT and
+    other ranges that would turn a working server into a dead IP. When the pin
+    is rejected Xray falls back to its own DNS, i.e. the old behaviour.
+    """
+    if not host or not resolved or _is_ip_literal(host):
+        return None
+    try:
+        ip = ipaddress.IPv4Address(resolved)
+    except ValueError:
+        return None
+    return str(ip) if ip.is_global else None
+
+
+def _pin_preserves_tls(outbound: dict[str, Any]) -> bool:
+    """Never pin when TLS/Reality would then send the IP as SNI.
+
+    Parsed links always set ``serverName``; a JSON subscription outbound may
+    rely on Xray defaulting SNI to the (domain) address. Pinning such an
+    outbound would cause a certificate-name mismatch.
+    """
+    stream = outbound.get("streamSettings") or {}
+    security = str(stream.get("security") or "none").lower()
+    if security not in ("tls", "reality"):
+        return True
+    tls = stream.get("tlsSettings") or stream.get("realitySettings") or {}
+    return bool(str(tls.get("serverName") or "").strip())
+
+
+def _set_endpoint_address(outbound: dict[str, Any], address: str) -> None:
+    """Replace only the remote address; streamSettings (SNI/Host) stays intact."""
+    settings = outbound.get("settings") or {}
+    if outbound.get("protocol") in ("vless", "vmess"):
+        entries = settings.get("vnext") or []
+    else:
+        entries = settings.get("servers") or []
+    if entries and isinstance(entries[0], dict):
+        entries[0]["address"] = address
 
 
 def dumps(config: dict[str, Any]) -> str:

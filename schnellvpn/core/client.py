@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config import HTTP_PORT, SOCKS_PORT, build_config
-from .links import LinkError
+from .links import LinkError, endpoint_of
 from .netprobe import (
     WARMUP_MS,
     free_port,
@@ -17,6 +17,7 @@ from .netprobe import (
     probe_https_proxy,
     probe_with_latency,
     public_ip,
+    resolve_ipv4,
 )
 from .runner import XrayError, XrayProcess
 from .sysproxy import SystemProxy, restore_stale
@@ -83,13 +84,22 @@ class TunnelClient:
         if not internet_available():
             raise TunnelError("no_internet")
 
+        # Resolve the node with the OS resolver once (2 s cap), then pin the IP
+        # in the outbound. Xray's own DNS is fine for most domains, but public
+        # resolvers return NXDOMAIN for some ccTLDs (.ir); the OS resolver used
+        # by v2rayN has the record. Pinning keeps SNI/Host untouched.
+        endpoint = endpoint_of(link)
+        resolved = resolve_ipv4(endpoint[0]) if endpoint else None
+
         socks, http = socks_port, http_port
         fallback_checked = False
         api_port = socks + 2
         while True:
             api_port = free_port(socks + 2) or (socks + 3)
             try:
-                config = build_config(link, socks, http, api_port)
+                config = build_config(
+                    link, socks, http, api_port, resolved_address=resolved
+                )
             except LinkError as exc:
                 raise TunnelError("invalid_url", str(exc)) from exc
 

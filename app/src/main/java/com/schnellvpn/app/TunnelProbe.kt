@@ -33,18 +33,28 @@ object TunnelProbe {
     )
 
     /**
+     * بودجهٔ پیش‌فرض یک کاوش (1.6.9: 3000ms).
+     *
+     * 1.7.3-1.7.9 این مقدار را به 1200ms رسانده بود؛ روی موبایل ایران یک
+     * درخواست واقعی از تونلِ تازه (mux/TLS سرد) اغلب بیشتر طول می‌کشد و
+     * تونلِ سالم «مرده» اعلام می‌شد → Timeout در لیست و قطع‌های بی‌مورد.
+     */
+    internal const val DEFAULT_PROBE_TIMEOUT_MS = 3000
+
+    /**
      * اگر تونل کار کند، تأخیر واقعی (میلی‌ثانیه) را برمی‌گرداند؛ در غیر این صورت null.
      * کل زمان صرف‌شده هرگز از [timeoutMs] بیشتر نمی‌شود.
      */
-    fun probeWithLatency(socksPort: Int, timeoutMs: Int = 1200): Long? {
+    fun probeWithLatency(socksPort: Int, timeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS): Long? {
         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
         val deadline = System.currentTimeMillis() + timeoutMs
 
         // ۱) یک درخواست HTTP واقعی از داخل تونل (سریع‌ترین هدف اول)
-        for ((index, urlStr) in HTTP_ENDPOINTS.withIndex()) {
+        for (urlStr in HTTP_ENDPOINTS) {
             val left = (deadline - System.currentTimeMillis()).toInt()
-            if (left < 250) break
-            val perTry = if (index == 0) minOf(left, 9000) else minOf(left, 700)
+            if (left < 350) break
+            // مثل 1.6.9: هر هدف حداکثر 1500ms تا یک هدف مسدود کل بودجه را نبلعد.
+            val perTry = minOf(left, 1500)
             val started = System.currentTimeMillis()
             try {
                 val conn = URL(urlStr).openConnection(proxy) as HttpURLConnection
@@ -64,11 +74,11 @@ object TunnelProbe {
         // ۲) اگر HTTP بسته بود، یک TCP CONNECT ساده از داخل تونل
         for ((host, port) in TCP_TARGETS) {
             val left = (deadline - System.currentTimeMillis()).toInt()
-            if (left < 200) break
+            if (left < 250) break
             val started = System.currentTimeMillis()
             try {
                 Socket(proxy).use { s ->
-                    s.connect(InetSocketAddress(host, port), minOf(left, 600))
+                    s.connect(InetSocketAddress(host, port), minOf(left, 3000))
                     if (s.isConnected) return (System.currentTimeMillis() - started).coerceAtLeast(1L)
                 }
             } catch (_: Exception) {
@@ -78,6 +88,6 @@ object TunnelProbe {
         return null
     }
 
-    fun probe(socksPort: Int, timeoutMs: Int = 1200): Boolean =
+    fun probe(socksPort: Int, timeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS): Boolean =
         probeWithLatency(socksPort, timeoutMs) != null
 }

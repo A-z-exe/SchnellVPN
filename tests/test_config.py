@@ -82,6 +82,48 @@ def test_main_config_has_no_stats_api_by_default():
     assert [inbound["tag"] for inbound in config["inbounds"]] == ["socks", "http"]
 
 
+def test_dns_uses_system_resolver_first_then_public_fallbacks():
+    # v2rayN resolves through the OS; public resolvers alone return NXDOMAIN
+    # for some ccTLDs (.ir), which broke 1.7.9 while v2rayN connected.
+    for config in (build_config(VLESS, 10808, 10809), build_delay_probe_config([VLESS], 22000)[0]):
+        servers = config["dns"]["servers"]
+        assert servers[0] == "localhost"
+        assert "1.1.1.1" in servers and "9.9.9.9" in servers
+
+
+def test_main_config_pins_the_system_resolved_address_but_keeps_sni():
+    link = f"vless://{UUID}@colourpalette.chapjavan.ir:443?type=tcp&security=tls&sni=colourpalette.chapjavan.ir#T"
+    config = build_config(link, resolved_address="93.184.216.34")
+    outbound = config["outbounds"][0]
+    assert outbound["settings"]["vnext"][0]["address"] == "93.184.216.34"
+    assert outbound["streamSettings"]["tlsSettings"]["serverName"] == "colourpalette.chapjavan.ir"
+
+
+def test_main_config_ignores_a_pin_for_links_that_already_use_an_ip():
+    config = build_config(VLESS, resolved_address="93.184.216.34")
+    assert config["outbounds"][0]["settings"]["vnext"][0]["address"] == "1.2.3.4"
+
+
+def test_main_config_rejects_block_page_and_private_pins():
+    # ISP block pages answer with a private IP; pinning it would kill a node
+    # that Xray's own DNS still resolves correctly.
+    link = f"vless://{UUID}@example.com:443?type=tcp&security=tls&sni=example.com#T"
+    for bad in ("10.10.34.34", "127.0.0.1", "169.254.1.1", "not-an-ip"):
+        config = build_config(link, resolved_address=bad)
+        assert config["outbounds"][0]["settings"]["vnext"][0]["address"] == "example.com"
+
+
+def test_delay_config_pins_resolved_hosts_too():
+    link = f"vless://{UUID}@colourpalette.chapjavan.ir:443?type=tcp&security=tls&sni=colourpalette.chapjavan.ir#T"
+    config, ports = build_delay_probe_config(
+        [link], 22000, resolved_hosts={"colourpalette.chapjavan.ir": "93.184.216.34"}
+    )
+    assert ports == [22000]
+    outbound = config["outbounds"][0]
+    assert outbound["settings"]["vnext"][0]["address"] == "93.184.216.34"
+    assert outbound["streamSettings"]["tlsSettings"]["serverName"] == "colourpalette.chapjavan.ir"
+
+
 def test_main_config_enables_stats_api_on_requested_port():
     config = build_config(VLESS, 10808, 10809, api_port=10810)
     assert config["stats"] == {}

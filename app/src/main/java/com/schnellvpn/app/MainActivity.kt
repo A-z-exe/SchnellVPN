@@ -1199,8 +1199,10 @@ class MainActivity : ComponentActivity() {
             if (isCurrent) {
                 // همان عددی که در صفحه‌ی خانه دیده می‌شود، از داخل تونل واقعی
                 ping = try {
-                    TunnelProbe.probeWithLatency(10808, timeoutMs = 1500)
-                        ?.toInt()?.takeIf { it in 1..1500 }
+                    TunnelProbe.probeWithLatency(
+                        10808,
+                        timeoutMs = TunnelProbe.DEFAULT_PROBE_TIMEOUT_MS
+                    )?.toInt()?.takeIf { it in 1..TunnelProbe.DEFAULT_PROBE_TIMEOUT_MS }
                 } catch (e: Exception) {
                     null
                 }
