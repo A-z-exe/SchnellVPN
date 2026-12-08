@@ -108,12 +108,12 @@ object TunnelProbe {
      */
     fun probeUdp(socksPort: Int, timeoutMs: Int = 4000): Long? {
         val control = try {
-            Socket(InetSocketAddress("127.0.0.1", socksPort))
+            Socket(InetAddress.getByName("127.0.0.1"), socksPort)
         } catch (e: Exception) {
             return null
         }
         val udp = try {
-            DatagramSocket(0, 0, InetAddress.getByName("127.0.0.1"))
+            DatagramSocket()
         } catch (e: Exception) {
             try { control.close() } catch (_: Exception) {}
             return null
@@ -184,10 +184,10 @@ object TunnelProbe {
 
     private fun isValidDnsReply(reply: DatagramPacket): Boolean {
         // The reply may be SOCKS5-framed (10-byte header) or raw DNS; accept both.
-        val data = reply.payload()
-        if (data.remaining() < 12) return false
-        val bytes = ByteArray(data.remaining())
-        data.get(bytes)
+        val bytes = ByteArray(reply.length).also { b ->
+            System.arraycopy(reply.data, reply.offset, b, 0, reply.length)
+        }
+        if (bytes.size < 12) return false
         var offset = 0
         if (bytes.size >= 16 && bytes[0].toInt() == 0 && bytes[1].toInt() == 5) {
             // SOCKS5 UDP reply: strip the framing header.

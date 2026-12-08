@@ -52,7 +52,7 @@ object ProtocolStore {
     fun bestOutbound(context: Context, link: String): String? {
         val key = linkKey(link)
         val store = loadAll(context)
-        return store[key]?.optString("outboundJson").takeIf { it.isNotBlank() }
+        return store[key]?.optString("outboundJson")?.takeIf { it.isNotBlank() }
     }
 
     /** اطلاعات نمایشی ترکیب برنده (نام + ms). */
