@@ -33,7 +33,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         private const val TAG = "SchnellVPN"
         private const val CHANNEL_ID = "schnellvpn_service"
         private const val NOTIF_ID = 1
-        private const val SOCKS_PORT = 10808
+        const val SOCKS_PORT = 10808
         private const val TUN_IPV4 = "10.0.0.2"
         private const val TUN_IPV6 = "fd00::2"
         private const val TUN_MTU = 1500
@@ -151,13 +151,24 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 // 1. Xray config (throws IllegalArgumentException with a readable message)
                 //    اگر «اشتراک روی هات‌اسپات» روشن باشد، یک پروکسی HTTP روی شبکه‌ی محلی هم اضافه می‌شود.
                 val hotspotShare = ProfileManager.loadHotspotShare(this@SchnellVpnService)
+                val hotspotPort = if (hotspotShare) HOTSPOT_HTTP_PORT else 0
+
+                // انتخاب هوشمند پروتکل: اگر فعال باشد و برای این لینک ترکیبِ تست‌شده‌ای
+                // ذخیره باشد، برایش استفاده می‌شود. override نامعتبر → به کانفیگ اصلی برمی‌گردد.
+                val storedOverride = if (ProfileManager.loadSmartProtocol(this@SchnellVpnService)) {
+                    ProtocolStore.bestOutbound(this@SchnellVpnService, link)
+                } else null
+                val outboundOverride = storedOverride
+                    ?.takeIf { ProtocolTuner.isValidOutboundOverride(link, it) }
+                if (storedOverride != null && outboundOverride == null) {
+                    Log.w(TAG, "Stored smart-protocol override invalid; using original config")
+                }
                 val config = XrayConfigBuilder.buildConfig(
-                    link, SOCKS_PORT,
-                    if (hotspotShare) HOTSPOT_HTTP_PORT else 0
+                    link, SOCKS_PORT, hotspotPort, outboundOverride
                 )
                 VpnStatus.setLastXrayConfig(config)
                 XrayLogBuffer.clear()
-                XrayLogBuffer.record("connect", "hotspot=$hotspotShare")
+                XrayLogBuffer.record("connect", "hotspot=$hotspotShare smartProto=${outboundOverride != null}")
 
                 // 2. Xray environment
                 try {
@@ -199,36 +210,10 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 } ?: throw IllegalStateException("ساخت TUN ناموفق بود — مجوز VPN داده نشده")
                 tunPfd = tun // keep a reference immediately so cleanup can always close it
 
-                // 4. Xray-core: local SOCKS5 inbound only. tunFd = 0 → Xray does NOT touch the TUN
-                //    (hev-socks5-tunnel owns it; passing the same fd to both would conflict).
-                val controller = CoreController(this@SchnellVpnService)
-                coreController = controller
-                controller.startLoop(config, 0)
-
-                // 5. hev-socks5-tunnel: TUN -> 127.0.0.1:SOCKS_PORT
-                val hevConf = HevBridge.writeConfig(filesDir, SOCKS_PORT, TUN_MTU, TUN_IPV4, TUN_IPV6)
-                if (!HevBridge.startService(hevConf.absolutePath, tun.fd)) {
-                    throw IllegalStateException("راه‌اندازی hev-socks5-tunnel ناموفق بود")
-                }
-
-                if (disconnectRequested.get()) throw CancellationException("Disconnected during connect")
-
-                isConnected.set(true)
-
-                // تا وقتی مطمئن نشدیم دیتا واقعاً رد می‌شود، UI را «در حال اتصال» نگه می‌داریم.
-                // (پینگ فقط می‌گوید پورت سرور باز است؛ دلیل اصلی «وصل می‌شوم ولی چیزی باز نمی‌شود» همین بود.)
-                withContext(Dispatchers.Main) { updateNotification("⏳ بررسی عبور دیتا…", true) }
-                // فرصت کوتاه تا SOCKS محلی Xray بالا بیاید؛ سپس یک تست سریع با بودجه‌ی زمانی
-                var tunnelMs: Long? = null
-                for (attempt in 0 until 2) {
-                    delay(if (attempt == 0) 300L else 400L)
-                    if (disconnectRequested.get()) break
-                    tunnelMs = TunnelProbe.probeWithLatency(
-                        SOCKS_PORT,
-                        if (attempt == 0) 12000 else 4000
-                    )
-                    if (tunnelMs != null) break
-                }
+                // 4. Xray-core + 5. hev-socks5-tunnel: start both, then verify real data flow.
+                //    If a smart-protocol variant is in use and it fails, drop it and retry
+                //    once with the original (untouched) config — 1.6.9 behavior is the floor.
+                val tunnelMs = tryStartTunnel(tun, config, link, hotspotPort, outboundOverride)
                 if (disconnectRequested.get()) throw CancellationException("Disconnected during connect")
                 if (tunnelMs == null) {
                     throw IllegalStateException("اتصال برقرار شد ولی دیتا رد نمی‌شود — سرور یا کانفیگ را چک کن")
@@ -259,6 +244,81 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 if (disconnectRequested.get() && isConnected.get()) cleanupResources()
             }
         }
+    }
+
+    /**
+     * Xray-core + hev-socks5-tunnel را بالا می‌آورد و بررسی می‌کند که واقعاً داده رد می‌شود.
+     * اگر ترکیبِ هوشمندِ پروتکل (outboundOverride) استفاده شده باشد و داده‌ای رد نشود،
+     * آن ترکیب را از ProtocolStore پاک می‌کند، هسته و رله‌ی SOCKS را با کانفیگ اصلی
+     * (لینکِ دست‌نخورده، رفتار 1.6.9) دوباره بالا می‌آورد و یک‌بار دیگر probe می‌کند.
+     *
+     * @return تأخیر تونل (ms) یا null اگر هیچ‌کدام داده رد نشد.
+     */
+    private suspend fun tryStartTunnel(
+        tun: ParcelFileDescriptor,
+        config: String,
+        link: String,
+        hotspotPort: Int,
+        outboundOverride: String?
+    ): Long? {
+        if (!startCoreAndHev(tun, config)) {
+            throw IllegalStateException("راه‌اندازی hev-socks5-tunnel ناموفق بود")
+        }
+        if (disconnectRequested.get()) throw CancellationException("Disconnected during connect")
+        isConnected.set(true)
+
+        // تا وقتی مطمئن نشدیم دیتا واقعاً رد می‌شود، UI را «در حال اتصال» نگه می‌داریم.
+        withContext(Dispatchers.Main) { updateNotification("⏳ بررسی عبور دیتا…", true) }
+        var tunnelMs = probeTunnel()
+        if (tunnelMs != null || disconnectRequested.get() || outboundOverride == null) return tunnelMs
+
+        // Fallback: ترکیبِ هوشمندِ ذخیره‌شده کار نکرد؛ پاکش کن و با کانفیگ اصلی دوباره امتحان کن.
+        Log.w(TAG, "Smart-protocol variant produced no data; retrying with original config")
+        XrayLogBuffer.record("connect", "smart-protocol fallback to original config")
+        ProtocolStore.clearFor(this, link)
+        stopCoreAndHev()
+        val fallbackConfig = XrayConfigBuilder.buildConfig(link, SOCKS_PORT, hotspotPort, null)
+        VpnStatus.setLastXrayConfig(fallbackConfig)
+        if (!startCoreAndHev(tun, fallbackConfig)) {
+            throw IllegalStateException("راه‌اندازی hev-socks5-tunnel ناموفق بود")
+        }
+        if (disconnectRequested.get()) return null
+        return probeTunnel()
+    }
+
+    /** Xray-core + hev-socks5-tunnel را با [config] شروع می‌کند (TUN را دست نمی‌نماید). */
+    private fun startCoreAndHev(tun: ParcelFileDescriptor, config: String): Boolean {
+        // 4. Xray-core: local SOCKS5 inbound only. tunFd = 0 → Xray does NOT touch the TUN
+        //    (hev-socks5-tunnel owns it; passing the same fd to both would conflict).
+        val controller = CoreController(this)
+        coreController = controller
+        controller.startLoop(config, 0)
+
+        // 5. hev-socks5-tunnel: TUN -> 127.0.0.1:SOCKS_PORT
+        val hevConf = HevBridge.writeConfig(filesDir, SOCKS_PORT, TUN_MTU, TUN_IPV4, TUN_IPV6)
+        return HevBridge.startService(hevConf.absolutePath, tun.fd)
+    }
+
+    /** فقط هسته و رله‌ی SOCKS را می‌ایستاند (TUN را نه — برای restart دوباره لازم است). */
+    private fun stopCoreAndHev() {
+        try { HevBridge.stopService() } catch (e: Exception) { Log.w(TAG, "hev stop: ${e.message}") }
+        try { coreController?.stopLoop() } catch (e: Exception) { Log.w(TAG, "Xray stop: ${e.message}") }
+        coreController = null
+    }
+
+    /** فرصت کوتاه تا SOCKS محلی Xray بالا بیاید؛ سپس دو تست سریع با بودجه‌ی زمانی. */
+    private suspend fun probeTunnel(): Long? {
+        var tunnelMs: Long? = null
+        for (attempt in 0 until 2) {
+            delay(if (attempt == 0) 300L else 400L)
+            if (disconnectRequested.get()) break
+            tunnelMs = TunnelProbe.probeWithLatency(
+                SOCKS_PORT,
+                if (attempt == 0) 12000 else 4000
+            )
+            if (tunnelMs != null) break
+        }
+        return tunnelMs
     }
 
     private fun stopVpn() {

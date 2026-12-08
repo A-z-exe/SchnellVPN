@@ -146,6 +146,8 @@ class MainActivity : ComponentActivity() {
     private var updateState by mutableStateOf<UpdateUiState>(UpdateUiState.Idle)
     private var language by mutableStateOf(AppLanguage.FA)
     private var smartConnect by mutableStateOf(false)
+    private var smartProtocol by mutableStateOf(false)
+    private var tuningProtocol by mutableStateOf(false)
     private var showHotspotInfo by mutableStateOf(false)
     private var hotspotIps by mutableStateOf<List<String>>(emptyList())
     private var pendingNotices by mutableStateOf<List<AppNotice>>(emptyList())
@@ -259,6 +261,7 @@ class MainActivity : ComponentActivity() {
         language = AppLanguage.fromCode(ProfileManager.loadLanguage(this))
         Localization.language.value = language
         smartConnect = ProfileManager.loadSmartConnect(this)
+        smartProtocol = ProfileManager.loadSmartProtocol(this)
 
         setContent {
             val colors = if (isDark) DarkColors else LightColors
@@ -507,6 +510,14 @@ class MainActivity : ComponentActivity() {
                                                 smartConnect = !smartConnect
                                                 ProfileManager.saveSmartConnect(this@MainActivity, smartConnect)
                                             },
+                                            smartProtocol = smartProtocol,
+                                            onToggleSmartProtocol = {
+                                                smartProtocol = !smartProtocol
+                                                ProfileManager.saveSmartProtocol(this@MainActivity, smartProtocol)
+                                            },
+                                            tuningProtocol = tuningProtocol,
+                                            onRunProtocolTune = { runProtocolTune(scope) },
+                                            onProbeUdpTunnel = { probeUdpTunnel(scope) },
                                             disconnectOnLock = disconnectOnLock,
                                             onToggleDisconnectOnLock = {
                                                 disconnectOnLock = !disconnectOnLock
@@ -776,6 +787,12 @@ class MainActivity : ComponentActivity() {
                 if (value !is Boolean) return "ignored"
                 smartConnect = value
                 ProfileManager.saveSmartConnect(this, value)
+                "done"
+            }
+            "smart_protocol" -> {
+                if (value !is Boolean) return "ignored"
+                smartProtocol = value
+                ProfileManager.saveSmartProtocol(this, value)
                 "done"
             }
             "disconnect_on_lock" -> {
@@ -1123,6 +1140,65 @@ class MainActivity : ComponentActivity() {
     }
 
     // ==================== اتصال / قطع VPN ====================
+
+    /** تست ترکیب‌های پروتکل برای سرور انتخابی (هسته‌ی موقت) و ذخیره‌ی برنده. */
+    private fun runProtocolTune(scope: kotlinx.coroutines.CoroutineScope) {
+        if (tuningProtocol) return
+        val link = servers.find { it.id == selectedServerId }?.link
+            ?: activeProfile()?.selectedServer?.link
+            ?: servers.firstOrNull()?.link
+        if (link == null) {
+            showToast(scope, "اول یک سرور انتخاب کن")
+            return
+        }
+        tuningProtocol = true
+        scope.launch {
+            val msg = try {
+                val result = ProtocolTuner.tune(this@MainActivity, link)
+                when {
+                    result == null -> "تست پروتکل انجام نشد (هسته‌ی موقت بالا نیامد)"
+                    !result.bestOk -> {
+                        ProtocolStore.clearFor(this@MainActivity, link)
+                        "هیچ ترکیبی روی این سرور جواب نداد — کانفیگ اصلی حفظ شد"
+                    }
+                    result.bestIsBase -> {
+                        ProtocolStore.clearFor(this@MainActivity, link)
+                        "کانفیگ اصلی بهترین بود (${result.bestMs} ms)"
+                    }
+                    else -> {
+                        val override = ProtocolTuner.applyVariant(link, result.bestVariant)
+                        ProtocolStore.saveBest(
+                            this@MainActivity, link, result.bestVariant, override, result.bestMs ?: 0
+                        )
+                        "ترکیب «${result.bestVariant.name}» برنده شد (${result.bestMs} ms)"
+                    }
+                }
+            } catch (e: Exception) {
+                "خطا در تست پروتکل: ${e.message}"
+            }
+            tuningProtocol = false
+            showToast(scope, msg)
+        }
+    }
+
+    /** تست تشخیصی UDP/QUIC روی تونلِ فعال (مسیر ترافیک یوتیوب/اینستاگرام). */
+    private fun probeUdpTunnel(scope: kotlinx.coroutines.CoroutineScope) {
+        if (!VpnStatus.isConnected.value) {
+            showToast(scope, "اول وصل شو — تست روی تونلِ فعال انجام می‌شود")
+            return
+        }
+        scope.launch {
+            val ms = withContext(Dispatchers.IO) {
+                TunnelProbe.probeUdp(SchnellVpnService.SOCKS_PORT, 4000)
+            }
+            showToast(
+                scope,
+                if (ms != null) "UDP/QUIC در تونل رد می‌شود (${ms} ms)"
+                else "UDP در تونل جواب نداد — یوتیوب/اینستاگرام ممکن است باز نشود"
+            )
+        }
+    }
+
     private fun toggleConnect(scope: kotlinx.coroutines.CoroutineScope) {
         if (connected || connecting) {
             stopVpn()
@@ -2009,6 +2085,11 @@ fun SettingsScreen(
     onToggleAutoConnect: () -> Unit,
     smartConnect: Boolean,
     onToggleSmartConnect: () -> Unit,
+    smartProtocol: Boolean,
+    onToggleSmartProtocol: () -> Unit,
+    tuningProtocol: Boolean,
+    onRunProtocolTune: () -> Unit,
+    onProbeUdpTunnel: () -> Unit,
     disconnectOnLock: Boolean,
     onToggleDisconnectOnLock: () -> Unit,
     hotspotShare: Boolean,
@@ -2073,6 +2154,36 @@ fun SettingsScreen(
             smartConnect,
             onToggleSmartConnect
         )
+        Spacer(Modifier.height(10.dp))
+        SettingRow(
+            colors,
+            "انتخاب هوشمند پروتکل",
+            "ترکیب‌های پروتکل (فانگرپرینت/Mux/Flow/TFO) تست و بهترین روی اتصال اعمال می‌شود؛ در صورت خطا به کانفیگ اصلی برمی‌گردد",
+            smartProtocol,
+            onToggleSmartProtocol
+        )
+        if (smartProtocol) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(
+                    colors,
+                    if (tuningProtocol) "در حال تست…" else "تست مجدد پروتکل‌ها",
+                    onClick = { if (!tuningProtocol) onRunProtocolTune() },
+                    modifier = Modifier.weight(1f)
+                )
+                PrimaryButton(
+                    colors,
+                    "تشخیص UDP/QUIC",
+                    onClick = { onProbeUdpTunnel() },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "تست پروتکل برای سرور انتخابی ترکیب‌های امن را در هسته‌ی موقت امتحان می‌کند و برنده را ذخیره می‌کند؛ تشخیص UDP نشان می‌دهد ترافیک یوتیوب/اینستاگرام از تونلِ فعال رد می‌شود یا نه.",
+                color = colors.textDim, fontSize = 10.sp
+            )
+        }
         Spacer(Modifier.height(10.dp))
         SettingRow(colors, "قطع اتصال هنگام قفل صفحه", "با خاموش شدن صفحه، VPN قطع شود", disconnectOnLock, onToggleDisconnectOnLock)
         Spacer(Modifier.height(10.dp))

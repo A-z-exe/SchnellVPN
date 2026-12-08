@@ -13,8 +13,28 @@ import java.net.URLDecoder
  */
 object XrayConfigBuilder {
 
-    fun buildConfig(link: String, socksPort: Int = 10808, hotspotHttpPort: Int = 0): String {
-        val outbound = parseOutbound(link)
+    /**
+     * Build the full Xray config. If [outboundOverride] is provided (a complete
+     * outbound JSON string, e.g. from ProtocolStore), it is used as the first
+     * outbound as-is (retagged to "proxy"). This lets the smart protocol tuner
+     * apply a tested variant without re-parsing the original link.
+     * If the override fails to parse, it falls back to the original link (1.6.9 behavior).
+     */
+    fun buildConfig(
+        link: String,
+        socksPort: Int = 10808,
+        hotspotHttpPort: Int = 0,
+        outboundOverride: String? = null
+    ): String {
+        val outbound = if (outboundOverride != null) {
+            try {
+                JSONObject(outboundOverride).apply { put("tag", "proxy") }
+            } catch (e: Exception) {
+                parseOutbound(link)
+            }
+        } else {
+            parseOutbound(link)
+        }
 
         val root = JSONObject()
 
@@ -62,12 +82,17 @@ object XrayConfigBuilder {
             put(JSONObject().apply { put("protocol", "blackhole"); put("tag", "BLOCK") })
         })
 
-        root.put("dns", JSONObject().put("servers", JSONArray().apply {
-            put("1.1.1.1")   // Cloudflare primary
-            put("8.8.8.8")   // Google primary
-            put("9.9.9.9")   // Quad9 fallback — useful when Cloudflare is DPI-blocked (Iran)
-            put("1.0.0.1")   // Cloudflare secondary
-        }))
+        root.put("dns", JSONObject().apply {
+            put("servers", JSONArray().apply {
+                put("1.1.1.1")   // Cloudflare primary
+                put("8.8.8.8")   // Google primary
+                put("9.9.9.9")   // Quad9 fallback — useful when Cloudflare is DPI-blocked (Iran)
+                put("1.0.0.1")   // Cloudflare secondary
+            })
+            // UseIPv4: جلوگیری از AAAA شکسته در lwIP/TUN که باعث می‌شود
+            // یوتیوب/اینستاگرام (QUIC/IPv6) باز نشوند. DNS فقط A برمی‌گرداند.
+            put("queryStrategy", "UseIPv4")
+        })
 
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "AsIs")
@@ -132,9 +157,12 @@ object XrayConfigBuilder {
             put("log", JSONObject().put("loglevel", "warning"))
             put("inbounds", inbounds)
             put("outbounds", outbounds)
-            put("dns", JSONObject().put("servers", JSONArray().apply {
-                put("1.1.1.1"); put("8.8.8.8"); put("9.9.9.9"); put("1.0.0.1")
-            }))
+            put("dns", JSONObject().apply {
+                put("servers", JSONArray().apply {
+                    put("1.1.1.1"); put("8.8.8.8"); put("9.9.9.9"); put("1.0.0.1")
+                })
+                put("queryStrategy", "UseIPv4")
+            })
             put("routing", JSONObject().apply {
                 put("domainStrategy", "AsIs")
                 put("rules", rules)

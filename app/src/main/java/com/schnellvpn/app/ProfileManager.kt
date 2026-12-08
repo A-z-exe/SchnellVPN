@@ -25,6 +25,7 @@ object ProfileManager {
     private const val KEY_TRIGGER_APPS = "trigger_apps"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_SMART_CONNECT = "smart_connect"
+    private const val KEY_SMART_PROTOCOL = "smart_protocol"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -165,6 +166,14 @@ object ProfileManager {
 
     fun loadSmartConnect(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SMART_CONNECT, false)
+
+    /** انتخاب هوشمند پروتکل: تست ترکیب‌های پروتکل و اعمال بهترین روی اتصال. */
+    fun saveSmartProtocol(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SMART_PROTOCOL, enabled).apply()
+    }
+
+    fun loadSmartProtocol(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SMART_PROTOCOL, false)
 
     fun saveAutoConnect(context: Context, enabled: Boolean) {
         prefs(context).edit()
