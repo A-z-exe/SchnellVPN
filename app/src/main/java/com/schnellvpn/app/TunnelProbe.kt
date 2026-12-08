@@ -129,7 +129,7 @@ object TunnelProbe {
                 )
                 c.getOutputStream().write(req)
                 c.getOutputStream().flush()
-                val head = readFully(c, 4)
+                val head = readFully(c.getInputStream(), 4)
                 if (head.size < 4 || head[0].toInt() != 5 || head[1].toInt() != 0) return null
 
                 // 2) DNS A query for google.com, framed for SOCKS5 UDP, to 1.1.1.1:53.
