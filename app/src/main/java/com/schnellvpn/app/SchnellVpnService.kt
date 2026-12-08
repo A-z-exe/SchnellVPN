@@ -35,7 +35,6 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         private const val NOTIF_ID = 1
         const val SOCKS_PORT = 10808
         private const val TUN_IPV4 = "10.0.0.2"
-        private const val TUN_IPV6 = "fd00::2"
         private const val TUN_MTU = 1500
         private const val STATS_INTERVAL_MS = 2_000L
         /** Screen off: nobody reads the speed chart, so poll rarely to spare the radio. */
@@ -185,9 +184,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                         .setSession("SchnellVPN")
                         .setMtu(TUN_MTU)
                         .addAddress(TUN_IPV4, 32)
-                        .addAddress(TUN_IPV6, 128)
                         .addRoute("0.0.0.0", 0)
-                        .addRoute("::", 0)
                         .addDnsServer("1.1.1.1")
                         .addDnsServer("8.8.8.8")
 
@@ -295,7 +292,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         controller.startLoop(config, 0)
 
         // 5. hev-socks5-tunnel: TUN -> 127.0.0.1:SOCKS_PORT
-        val hevConf = HevBridge.writeConfig(filesDir, SOCKS_PORT, TUN_MTU, TUN_IPV4, TUN_IPV6)
+        val hevConf = HevBridge.writeConfig(filesDir, SOCKS_PORT, TUN_MTU, TUN_IPV4)
         return HevBridge.startService(hevConf.absolutePath, tun.fd)
     }
 

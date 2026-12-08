@@ -60,15 +60,22 @@ object HevBridge {
         }
     }
 
-    /** Always rewrites the config so it can never go stale. */
-    fun writeConfig(dir: File, socksPort: Int, mtu: Int, ipv4: String, ipv6: String): File {
+    /**
+     * Always rewrites the config so it can never go stale.
+     *
+     * The TUN is IPv4-only by design: Android's VpnService owns the tunnel fd and the
+     * ipv4/ipv6 values here are ignored on that path (only `mtu` feeds the lwIP netif).
+     * No IPv6 address/route is published, so QUIC flows that resolve AAAA are forced
+     * onto the IPv4 proxy egress instead of blackholing into an IPv6 route the server
+     * can never reach.
+     */
+    fun writeConfig(dir: File, socksPort: Int, mtu: Int, ipv4: String): File {
         val f = File(dir, "hev_tunnel.yml")
         f.writeText(
             """
             tunnel:
               mtu: $mtu
               ipv4: $ipv4
-              ipv6: $ipv6
             socks5:
               port: $socksPort
               address: 127.0.0.1

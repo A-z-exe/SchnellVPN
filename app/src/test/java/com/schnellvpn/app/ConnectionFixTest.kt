@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * Tests added to verify connection-fixing patches (v1.7.0):
- *   - HevBridge no longer emits single-quoted IPv6 literals in YAML.
+ *   - HevBridge publishes an IPv4-only TUN (no IPv6 address/route) in the YAML.
  *   - buildConfig no longer blocks UDP/443 (was breaking Instagram/Facebook QUIC).
  *   - DNS fallback servers (9.9.9.9, 1.0.0.1) are present alongside 1.1.1.1 / 8.8.8.8.
  */
@@ -20,21 +20,22 @@ class ConnectionFixTest {
     // ---------------------------------------------------------------- HevBridge YAML
 
     @Test
-    fun hevConfigIpv6HasNoSurroundingQuotes() {
-        // HevBridge.writeConfig generates a YAML file; the ipv6 line must not wrap
-        // the address in single quotes — that produces the literal string "'fd00::2'"
-        // which the tunnel parser rejects on some Android versions.
+    fun hevConfigIsIpv4Only() {
+        // The TUN is IPv4-only by design. The proxy egress is IPv4-only, so publishing an
+        // IPv6 address + `::/0` default route made QUIC flows that resolve AAAA blackhole
+        // (YouTube "won't open", Instagram slow). writeConfig must therefore emit NO
+        // `ipv6:` key, and the `ipv4:` value must be unquoted.
         val confDir = java.nio.file.Files.createTempDirectory("hev_test").toFile().also {
             it.deleteOnExit()
         }
-        val yamlPath = HevBridge.writeConfig(confDir, 10808, 1500, "10.0.0.2", "fd00::2").absolutePath
+        val yamlPath = HevBridge.writeConfig(confDir, 10808, 1500, "10.0.0.2").absolutePath
         val lines = java.io.File(yamlPath).readLines()
-        val ipv6Line = lines.find { it.trim().startsWith("ipv6:") }
-            ?: throw AssertionError("YAML missing 'ipv6:' key")
-        // After `ipv6:` the value must be exactly fd00::2 — no surrounding quotes.
-        val value = ipv6Line.substringAfter(":").trim()
-        assertEquals("fd00::2", value)
-        assertFalse("IPv6 value must not contain surrounding single quotes", value.startsWith("'"))
+        val ipv4Line = lines.find { it.trim().startsWith("ipv4:") }
+            ?: throw AssertionError("YAML missing 'ipv4:' key")
+        val value = ipv4Line.substringAfter(":").trim()
+        assertEquals("10.0.0.2", value)
+        assertFalse("IPv4 value must not be single-quoted", value.startsWith("'"))
+        assertFalse("YAML must not publish an IPv6 tunnel address", lines.any { it.trim().startsWith("ipv6:") })
     }
 
     // ---------------------------------------------------------------- buildConfig structure
