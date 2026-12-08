@@ -318,14 +318,16 @@ class XrayConfigBuilderTest {
     }
 
     @Test
-    fun tcpTransportsEnableNoDelay() {
+    fun tcpTransportsUseThe169Sockopt() {
+        // 1.6.9 share-link sockopt: TFO + no Nagle. No UseIPv4/keepalive (those,
+        // forced on every node, were part of the 1.7.x connection breakage).
         val ss = XrayConfigBuilder.parseOutbound("vless://$uuid@example.com:443?type=tcp#t")
             .getJSONObject("streamSettings")
         val sockopt = ss.getJSONObject("sockopt")
-        assertFalse(sockopt.has("tcpFastOpen"))
+        assertTrue(sockopt.getBoolean("tcpFastOpen"))
         assertTrue(sockopt.getBoolean("tcpNoDelay"))
-        assertEquals(15, sockopt.getInt("tcpKeepAliveInterval"))
-        assertEquals("UseIPv4", sockopt.getString("domainStrategy"))
+        assertFalse(sockopt.has("tcpKeepAliveInterval"))
+        assertFalse(sockopt.has("domainStrategy"))
     }
 
     private fun jsonVless(flow: String = "", network: String = "tcp", extra: String = ""): String {
@@ -336,18 +338,19 @@ class XrayConfigBuilderTest {
     }
 
     @Test
-    fun subscriptionJsonGetsMuxAndSockopt() {
+    fun subscriptionJsonIsUsedAsIs() {
+        // 1.6.9 behavior: panel/subscription JSON is only retagged, never mutated.
+        // (The 1.7.4 forced mux+sockopt here is what made every node "Timeout".)
         val tuned = XrayConfigBuilder.parseOutbound(jsonVless())
-        val sockopt = tuned.getJSONObject("streamSettings").getJSONObject("sockopt")
-        assertTrue(sockopt.getBoolean("tcpNoDelay"))
-        assertEquals(15, sockopt.getInt("tcpKeepAliveInterval"))
-        assertEquals("UseIPv4", sockopt.getString("domainStrategy"))
-        assertTrue(tuned.getJSONObject("mux").getBoolean("enabled"))
-        assertEquals(8, tuned.getJSONObject("mux").getInt("concurrency"))
+        assertEquals("proxy", tuned.getString("tag"))
+        assertEquals("j.example.com", vnext(tuned).getString("address"))
+        assertFalse(tuned.has("mux"))
+        assertFalse(tuned.getJSONObject("streamSettings").has("sockopt"))
     }
 
     @Test
-    fun subscriptionJsonKeepsExplicitMuxAndSockopt() {
+    fun subscriptionJsonKeepsExplicitMuxAsIs() {
+        // An explicit mux from the panel is kept verbatim; we never force it on.
         val tuned = XrayConfigBuilder.parseOutbound(
             jsonVless(extra = ",\"mux\":{\"enabled\":false,\"concurrency\":-1}")
         )
@@ -355,30 +358,28 @@ class XrayConfigBuilderTest {
     }
 
     @Test
-    fun subscriptionJsonSkipsMuxForVisionXhttpAndShadowsocks() {
+    fun subscriptionJsonNeverInjectsMux() {
+        // No fabricated mux object for panel JSON, regardless of transport.
         assertFalse(XrayConfigBuilder.parseOutbound(jsonVless(flow = "xtls-rprx-vision")).has("mux"))
         assertFalse(XrayConfigBuilder.parseOutbound(jsonVless(network = "xhttp")).has("mux"))
+        assertFalse(XrayConfigBuilder.parseOutbound(jsonVless()).has("mux"))
         val ss = """{"protocol":"shadowsocks","settings":{"servers":[{"address":"s.example.com",
             "port":8388,"method":"aes-256-gcm","password":"pw"}]}}"""
-        val tuned = XrayConfigBuilder.parseOutbound(ss)
-        assertFalse(tuned.has("mux"))
-        assertTrue(tuned.getJSONObject("streamSettings").getJSONObject("sockopt").getBoolean("tcpNoDelay"))
+        assertFalse(XrayConfigBuilder.parseOutbound(ss).has("mux"))
     }
 
     @Test
-    fun subscriptionJsonTreatsNullMuxAndSockoptAsUnset() {
-        // Some panels serialize absent values as JSON null; that must not
-        // disable the tuning.
+    fun subscriptionJsonPreservesNullMuxAndSockopt() {
+        // Panels sometimes serialize absent values as JSON null; 1.6.9 used the
+        // JSON as-is, so those nulls are preserved and never turned into a live
+        // mux/sockopt object.
         val raw = """{"protocol":"vless","settings":{"vnext":[{"address":"j.example.com","port":443,
             "users":[{"id":"$uuid","encryption":"none"}]}]},
             "streamSettings":{"network":"tcp","sockopt":null},"mux":null}"""
         val tuned = XrayConfigBuilder.parseOutbound(raw)
-        assertTrue(tuned.getJSONObject("mux").getBoolean("enabled"))
-        assertEquals(8, tuned.getJSONObject("mux").getInt("concurrency"))
-        assertTrue(
-            tuned.getJSONObject("streamSettings").getJSONObject("sockopt")
-                .getBoolean("tcpNoDelay")
-        )
+        assertEquals("proxy", tuned.getString("tag"))
+        assertTrue(tuned.isNull("mux"))
+        assertTrue(tuned.getJSONObject("streamSettings").isNull("sockopt"))
     }
 
     @Test

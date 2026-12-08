@@ -198,7 +198,10 @@ object XrayConfigBuilder {
 
         return try {
             if (trimmed.startsWith("{")) {
-                tuneOutbound(JSONObject(trimmed)).apply { put("tag", "proxy") }
+                // Panel/subscription JSON is used as-is (1.6.9 behavior): we only
+                // retag it. Forcing mux/sockopt here (removed in 1.7.4) broke
+                // servers that do not support smux -> every config "Timeout".
+                JSONObject(trimmed).apply { put("tag", "proxy") }
             } else when {
                 trimmed.startsWith("vless://", true) -> parseVless(trimmed)
                 trimmed.startsWith("vmess://", true) -> parseVmess(trimmed)
@@ -373,53 +376,15 @@ object XrayConfigBuilder {
                 else -> throw IllegalArgumentException("Unsupported security: $security")
             }
 
-            // kcp is UDP, so it does not apply there.
+            // 1.6.9 behavior (the version that always connects): TFO saves a full
+            // round trip and Nagle is off. kcp is UDP, so it does not apply there.
             if (network != "kcp") {
                 put("sockopt", JSONObject().apply {
+                    put("tcpFastOpen", true)
                     put("tcpNoDelay", true)
-                    put("tcpKeepAliveInterval", 15)
-                    // Avoid waiting on broken IPv6 routes; every node has an A record.
-                    put("domainStrategy", "UseIPv4")
                 })
             }
         }
-    }
-
-    /**
-     * Performance defaults for subscription outbounds (JSON passthrough).
-     * Subscription JSON from PasarGuard/Xray carries no `sockopt` and no `mux`,
-     * which costs a full TCP+TLS handshake per destination and leaves Nagle on.
-     * The measured effect on the live panel: 917ms -> 458ms median latency.
-     *
-     * Rules: never override values the server/config already sets, never mux
-     * XTLS Vision (unsupported), xhttp/kcp transports, or non-mux protocols.
-     */
-    private fun tuneOutbound(outbound: JSONObject): JSONObject {
-        val stream = outbound.optJSONObject("streamSettings")
-            ?: JSONObject().also { outbound.put("streamSettings", it) }
-        val sockopt = stream.optJSONObject("sockopt")
-            ?: JSONObject().also { stream.put("sockopt", it) }
-        if (!sockopt.has("tcpNoDelay")) sockopt.put("tcpNoDelay", true)
-        if (!sockopt.has("tcpKeepAliveInterval")) sockopt.put("tcpKeepAliveInterval", 15)
-        if (!sockopt.has("domainStrategy")) sockopt.put("domainStrategy", "UseIPv4")
-
-        // Treat an explicit `"mux": null` as "not set" instead of "disabled".
-        if (outbound.optJSONObject("mux") != null) return outbound
-        if (outbound.optString("protocol") !in setOf("vless", "vmess", "trojan")) return outbound
-        if (stream.optString("network", "tcp").lowercase() in setOf("xhttp", "kcp")) {
-            return outbound
-        }
-        if (userFlow(outbound).contains("xtls-rprx-vision", ignoreCase = true)) return outbound
-        outbound.put("mux", defaultMux(enabled = true))
-        return outbound
-    }
-
-    private fun userFlow(outbound: JSONObject): String {
-        val settings = outbound.optJSONObject("settings") ?: return ""
-        val entry = settings.optJSONArray("vnext")?.optJSONObject(0)
-            ?: settings.optJSONArray("servers")?.optJSONObject(0)
-            ?: return ""
-        return entry.optJSONArray("users")?.optJSONObject(0)?.optString("flow").orEmpty()
     }
 
     private fun defaultMux(enabled: Boolean = false) = JSONObject().apply {
