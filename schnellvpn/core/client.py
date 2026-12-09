@@ -36,9 +36,8 @@ class TunnelClient:
         self.proxy = SystemProxy(SOCKS_PORT + 1, data_dir=data_dir)
         self.connected = False
         self.stats_port: Optional[int] = None
-        # Ports actually in use. They normally match the settings, but can move
-        # when another program owns the preferred pair; the defaults now
-        # avoid v2rayN's 10808-range entirely.
+        # Ports actually in use. They normally match the settings and can move
+        # to the next free pair when another program owns the preferred ports.
         self.socks_port = SOCKS_PORT
         self.http_port = HTTP_PORT
 

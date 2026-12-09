@@ -50,12 +50,12 @@ each variant updates itself.
   crash (a restore point is written before touching the registry). The bypass list always
   contains the Windows default (localhost, 10/8, 172.16/12, 192.168/16, `<local>`) even if
   the machine had an empty `ProxyOverride`, so local and LAN traffic never enters the tunnel.
-- **Browser-ready check**: the HTTP inbound (20809, what browsers use through the system
+- **Browser-ready check**: the HTTP inbound (10809, what browsers use through the system
   proxy) is probed with a real plain-HTTP request before the app reports "connected"; a
   server that only carries SOCKS traffic is rejected with a clear message.
-- **Co-exists with v2rayN**: the default ports (20808/20809) sit outside the 10808-range
-  v2rayN uses, so both apps can run at the same time. If the preferred pair is still busy,
-  the tunnel moves to the next free SOCKS/HTTP pair instead of touching the other program.
+- **Ports 10808/10809** (SOCKS/HTTP) by request. If another program (e.g. v2rayN)
+  already holds the pair, the tunnel moves to the next free SOCKS/HTTP pair instead of
+  touching the other program; the used ports are reported in the status area.
 - **Sorted by real delay**: after a ping or real-delay test the server list is re-ordered
   fastest first (untested servers last) and saved to the profile. Measured values survive a
   subscription refresh (matched by link), so the list is already ordered when the new
@@ -72,9 +72,9 @@ each variant updates itself.
 ## Architecture
 
 ```
-apps ──► WinINET system proxy ──► HTTP 127.0.0.1:20809 ┐
+apps ──► WinINET system proxy ──► HTTP 127.0.0.1:10809 ┐
                                                        ├─► Xray-core ─► server
-                         SOCKS 127.0.0.1:20808 ────────┘
+                         SOCKS 127.0.0.1:10808 ────────┘
 ```
 
 | Module | Responsibility |

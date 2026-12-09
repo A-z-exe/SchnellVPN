@@ -2,6 +2,24 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-7-16-2026",
+      "level": "info",
+      "platforms": ["windows", "linux"],
+      "min_version": "1.7.8",
+      "max_version": "1.7.15",
+      "update": true,
+      "title": {
+        "fa": "به\u200cروزرسانی به نسخهٔ ۱.۷.۱۶",
+        "en": "Update to version 1.7.16",
+        "de": "Update auf Version 1.7.16"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۷.۱۶ پورت‌های پیش‌فرض را به درخواست شما روی ۱۰۸۰۸/۱۰۸۰۹ (SOCKS/HTTP) می‌گذارد؛ اگر برنامه‌ای دیگر (مثل v2rayN) همین پورت‌ها را گرفته باشد، نرم‌افزار خودکار جفت پورت خالی بعدی را به‌کار می‌گیرد. سرورهای هم‌کانفیگِ با نام‌های متفاوت (نمونهٔ لینک‌های .info) دیگر با هم قاطی نمی‌شوند، اسکرول‌بار در حالت تمام‌صفحه همیشه باقی می‌ماند، انتخاب سرور با یک کلیک فقط انتخاب است (دوبار کلیک یا اینتر برای اتصال) و «آقای شبکه» با قطع اتصال، بهترین سرور جایگزین را خودکار انتخاب می‌کند. پورت‌های ۲۰۸۰۸/۲۰۸۰۹ هنگام اجرا به‌صورت خودکار مهاجرت می‌کنند.",
+        "en": "Version 1.7.16 sets the default ports to 10808/10809 (SOCKS/HTTP) as requested; if another program (e.g. v2rayN) holds them, the app automatically uses the next free port pair. Same-config servers with different names (.info-style links) no longer collapse into one, the scrollbar stays visible in fullscreen, a single click only selects (double click or Enter connects), and Mr. Network automatically picks the best replacement server when the connection drops. Legacy 20808/20809 ports migrate automatically on launch.",
+        "de": "Version 1.7.16 setzt die Standard-Ports auf 10808/10809 (SOCKS/HTTP); hält ein anderes Programm (z. B. v2rayN) diese Ports, nutzt die App automatisch das nächste freie Portpaar. Server mit gleichem Konfig aber unterschiedlichen Namen (.info-Links) fallen nicht mehr zusammen, die Bildlaufleiste bleibt im Vollbildmodus sichtbar, ein Klick wählt nur aus (Doppelklick oder Enter verbindet) und Herr Netzwerk wählt bei einem Abbruch automatisch den besten Ersatzserver. Ältere 20808/20809-Ports werden beim Start automatisch migriert."
+      }
+    },
+    {
       "id": "update-to-1-7-8-2026",
       "level": "warning",
       "platforms": ["windows", "linux", "android"],

@@ -103,20 +103,20 @@ def test_profile_file_and_dir_are_private(tmp_path):
 
 
 def test_legacy_default_ports_migrate_to_new_range(tmp_path):
-    """Pre-1.7.7 files stored the 10808/10809 defaults; loading must move
-    them to 20808/20809 so both apps can co-exist with v2rayN."""
+    """1.7.7–1.7.15 files stored the 20808/20809 defaults; loading must move
+    them to 10808/10809, the requested system-proxy ports."""
     path = tmp_path / "profiles.json"
     seed = Store(path=path)
-    seed.settings["socks_port"] = 10808
-    seed.settings["http_port"] = 10809
+    seed.settings["socks_port"] = 20808
+    seed.settings["http_port"] = 20809
     seed.save()
 
     loaded = Store(path=path)
-    assert loaded.settings["socks_port"] == 20808
-    assert loaded.settings["http_port"] == 20809
+    assert loaded.settings["socks_port"] == 10808
+    assert loaded.settings["http_port"] == 10809
     # Migration is idempotent once the new values are persisted.
     loaded.save()
-    assert Store(path=path).settings["socks_port"] == 20808
+    assert Store(path=path).settings["socks_port"] == 10808
 
 
 def test_custom_ports_are_never_migrated(tmp_path):

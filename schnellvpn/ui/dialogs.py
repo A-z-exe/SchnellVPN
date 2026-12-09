@@ -266,9 +266,9 @@ class SettingsDialog(BaseDialog):
         index = self.theme.findData(settings.get("theme", "dark"))
         self.theme.setCurrentIndex(max(0, index))
 
-        self.socks = QLineEdit(str(settings.get("socks_port", 20808)))
+        self.socks = QLineEdit(str(settings.get("socks_port", 10808)))
         self.socks.setValidator(QIntValidator(1024, 65535, self))
-        self.http = QLineEdit(str(settings.get("http_port", 20809)))
+        self.http = QLineEdit(str(settings.get("http_port", 10809)))
         self.http.setValidator(QIntValidator(1024, 65535, self))
 
         self.system_proxy = QCheckBox(self.tr_("use_system_proxy"))
@@ -279,6 +279,8 @@ class SettingsDialog(BaseDialog):
         self.smart_connect.setChecked(bool(settings.get("smart_connect", False)))
         self.always_on = QCheckBox(self.tr_("always_on"))
         self.always_on.setChecked(bool(settings.get("always_on", True)))
+        self.mr_network = QCheckBox(self.tr_("mr_network_setting"))
+        self.mr_network.setChecked(bool(settings.get("mr_network", True)))
 
         form.addRow(self.tr_("language"), self.language)
         form.addRow(self.tr_("theme"), self.theme)
@@ -288,6 +290,7 @@ class SettingsDialog(BaseDialog):
         form.addRow("", self.tray)
         form.addRow("", self.smart_connect)
         form.addRow("", self.always_on)
+        form.addRow("", self.mr_network)
         layout.addLayout(form)
 
         binary = find_binary()
@@ -387,12 +390,13 @@ class SettingsDialog(BaseDialog):
         return {
             "language": self.language.currentData(),
             "theme": self.theme.currentData(),
-            "socks_port": port(self.socks, int(self.settings.get("socks_port", 20808))),
-            "http_port": port(self.http, int(self.settings.get("http_port", 20809))),
+            "socks_port": port(self.socks, int(self.settings.get("socks_port", 10808))),
+            "http_port": port(self.http, int(self.settings.get("http_port", 10809))),
             "use_system_proxy": self.system_proxy.isChecked(),
             "minimize_to_tray": self.tray.isChecked(),
             "smart_connect": self.smart_connect.isChecked(),
             "always_on": self.always_on.isChecked(),
+            "mr_network": self.mr_network.isChecked(),
         }
 
 

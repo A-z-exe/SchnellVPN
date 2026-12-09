@@ -8,11 +8,11 @@ from typing import Any, Mapping, Optional
 
 from .links import LinkError, is_local_host, parse_outbound
 
-# 20808/20809 stay clear of the 10808-range that foreign tools (v2rayN and
-# friends) default to, so co-existing programs never collide with the first
-# attempt; client.py still falls back to the next free pair if busy.
-SOCKS_PORT = 20808
-HTTP_PORT = 20809
+# 10808/10809 are the requested system-proxy ports. When another program
+# already holds them (e.g. v2rayN defaults to the same range), client.py
+# falls back to the next free pair instead of colliding on the first attempt.
+SOCKS_PORT = 10808
+HTTP_PORT = 10809
 
 # Resolver order matters: Xray asks the first server.
 #

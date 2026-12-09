@@ -271,13 +271,13 @@ def test_public_ip_falls_back_to_the_next_provider(monkeypatch):
         return bodies.get(host, b"")
 
     monkeypatch.setattr(netprobe, "_https_ip_body", fake_body)
-    assert netprobe.public_ip(proxy_port=20809) == "93.184.21.34"
+    assert netprobe.public_ip(proxy_port=10809) == "93.184.21.34"
     assert [h for h, _ in seen] == [
         "api.ipify.org",
         "ifconfig.me",
     ]
     # The proxy port was forwarded to the body fetcher.
-    assert all(port == 20809 for _, port in seen)
+    assert all(port == 10809 for _, port in seen)
 
 
 def test_public_ip_rejects_non_addresses(monkeypatch):
@@ -296,7 +296,7 @@ def test_verify_public_ip_pairs_tunnel_and_direct(tmp_path, monkeypatch):
     from schnellvpn.core.client import TunnelClient
 
     tunnel = TunnelClient(data_dir=tmp_path)
-    tunnel.http_port = 20809
+    tunnel.http_port = 10809
     answers = {}
 
     def fake_public_ip(timeout=6.0, proxy_port=None):

@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -252,7 +252,10 @@ class MainWindow(QMainWindow):
         self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.tree.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.tree.setFocusPolicy(Qt.NoFocus)
+        self.tree.setFocusPolicy(Qt.StrongFocus)
+        # Fullscreen: the styled scrollbar can vanish from the layout, making
+        # the server list impossible to scroll. Keep it always visible.
+        self.tree.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         header = self.tree.header()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         for column in (1, 2, 3, 4):
@@ -264,6 +267,7 @@ class MainWindow(QMainWindow):
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._table_menu)
         self.tree.itemDoubleClicked.connect(self._row_activated)
+        self.tree.installEventFilter(self)
         self.tree.itemExpanded.connect(self._on_profile_expanded)
         self.tree.itemCollapsed.connect(self._on_profile_collapsed)
         self._collapsed_profiles: set[int] = set()
@@ -462,6 +466,9 @@ class MainWindow(QMainWindow):
 
     def _build_footer(self) -> QHBoxLayout:
         row = QHBoxLayout()
+        self.network_chip = QLabel()
+        self.network_chip.setObjectName("chip")
+        row.addWidget(self.network_chip)
         self.proxy_chip = QLabel()
         self.proxy_chip.setObjectName("chip")
         row.addWidget(self.proxy_chip)
@@ -567,6 +574,7 @@ class MainWindow(QMainWindow):
         self.tray_quit_action.setText(t(self.lang, "quit"))
         self._update_theme_button()
         self._render_state()
+        self._update_network_chip()
         self._update_proxy_chip()
         if hasattr(self, "engine_chip"):
             self._update_engine_chip()
@@ -977,11 +985,9 @@ class MainWindow(QMainWindow):
         server = self._find_server(profile_id, server_id)
         if server is None:
             return
-        if self.state == STATE_CONNECTED and self.current_server and self.current_server.id != server.id:
-            self.store.select_server(server.id)
-            self.current_server = server
-            self._reconnect(server)
-            return
+        # Single click only selects: it must not drop or re-establish a live
+        # tunnel. Activating (connecting / switching) happens on a double
+        # click or Enter — see _activate_server_item.
         self.store.select_server(server.id)
         self.current_server = server
         self._render_state()
@@ -997,8 +1003,49 @@ class MainWindow(QMainWindow):
             return
         if kind != "server":
             return
+        self._activate_server_item(item)
+
+    def _activate_server_item(self, item: QTreeWidgetItem) -> None:
+        """Activate a server row (double click or Enter).
+
+        A single click only selects, so activation is an intentional second
+        step: from idle it connects to the server; while connected to a
+        different server it switches to it.
+        """
+        data = item.data(0, Qt.UserRole)
+        if not data:
+            return
+        profile_id, server_id = data
+        if profile_id != self.store.current_profile_id:
+            self.store.current_profile_id = profile_id
+            self._sync_profile_combo()
+        server = self._find_server(profile_id, server_id)
+        if server is None:
+            return
+        connected_id = self.current_server.id if self.current_server else None
+        self.store.select_server(server.id)
+        if self.state == STATE_CONNECTED and not self._busy and connected_id != server.id:
+            self._reconnect(server)
+            return
+        self.current_server = server
         if self.state == STATE_IDLE and not self._busy:
             self._connect_async()
+
+    def eventFilter(self, obj, event) -> bool:
+        # Enter (or Return) on a tree row activates it, exactly like a double
+        # click: connect while idle, switch while connected.
+        if obj is self.tree and event.type() == QEvent.Type.KeyPress:
+            if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+                item = self.tree.currentItem()
+                if item is not None:
+                    kind = item.data(0, Qt.UserRole + 1)
+                    if kind == "profile":
+                        item.setExpanded(not item.isExpanded())
+                        return True
+                    if kind == "server":
+                        self._activate_server_item(item)
+                        return True
+        return super().eventFilter(obj, event)
 
     def _table_menu(self, position) -> None:
         item = self.tree.itemAt(position)
@@ -1170,9 +1217,17 @@ class MainWindow(QMainWindow):
 
         profile = self.store.profile
         old = list(profile.servers)
-        selected_link = profile.selected_server.link if profile.selected_server else ""
-        old_pings = {s.link: self.pings[s.id] for s in old if s.id in self.pings}
-        old_delays = {s.link: self.delays[s.id] for s in old if s.id in self.delays}
+        old_selected = profile.selected_server
+        old_pings = {
+            subscription.dedup_key(s.link, s.name): self.pings[s.id]
+            for s in old
+            if s.id in self.pings
+        }
+        old_delays = {
+            subscription.dedup_key(s.link, s.name): self.delays[s.id]
+            for s in old
+            if s.id in self.delays
+        }
 
         merged: list[VpnServer] = []
         seen: set[str] = set()
@@ -1191,9 +1246,10 @@ class MainWindow(QMainWindow):
             or fetched[server.source] is None
         ]
         for server in fresh + kept:
-            if server.link in seen:
+            key = subscription.dedup_key(server.link, server.name)
+            if key in seen:
                 continue
-            seen.add(server.link)
+            seen.add(key)
             merged.append(server)
 
         if not merged:
@@ -1203,18 +1259,31 @@ class MainWindow(QMainWindow):
         for index, server in enumerate(merged, 1):
             server.id = index
         profile.servers = merged
+        # Restore the selection by identity (link + name): two .info entries may
+        # share a link but carry different names.
+        selected_key = (
+            subscription.dedup_key(old_selected.link, old_selected.name)
+            if old_selected
+            else None
+        )
         profile.selected_server_id = next(
-            (server.id for server in merged if server.link == selected_link),
+            (
+                server.id
+                for server in merged
+                if selected_key
+                and subscription.dedup_key(server.link, server.name) == selected_key
+            ),
             merged[0].id,
         )
         for server in old:
             self.pings.pop(server.id, None)
             self.delays.pop(server.id, None)
         for server in merged:
-            if server.link in old_pings:
-                self.pings[server.id] = old_pings[server.link]
-            if server.link in old_delays:
-                self.delays[server.id] = old_delays[server.link]
+            key = subscription.dedup_key(server.link, server.name)
+            if key in old_pings:
+                self.pings[server.id] = old_pings[key]
+            if key in old_delays:
+                self.delays[server.id] = old_delays[key]
         self.store.save()
         self._sort_servers()
         self.refresh_table()
@@ -1701,8 +1770,8 @@ class MainWindow(QMainWindow):
         seq = self._conn_seq
         recovering = self._recovering
         settings = self.store.settings
-        socks = int(settings.get("socks_port", 20808))
-        http = int(settings.get("http_port", 20809))
+        socks = int(settings.get("socks_port", 10808))
+        http = int(settings.get("http_port", 10809))
         use_proxy = bool(settings.get("use_system_proxy", True))
 
         self._busy = True
@@ -1744,19 +1813,23 @@ class MainWindow(QMainWindow):
         self.current_server = server
         self.state = STATE_CONNECTED
         self.connected_at = time.monotonic()
+        recovered = self._recovering
         self._recovering = False
         self._reconnect_attempt = 0
         self._monitor_failures = 0
         self._flow_warning = False
         self._failed_servers.clear()
         self.delays[server.id] = latency
-        requested = int(self.store.get_setting("socks_port", 20808))
+        requested = int(self.store.get_setting("socks_port", 10808))
         if self.client.socks_port != requested:
             self._log(
                 f"local port {requested} was busy; using SOCKS "
                 f"{self.client.socks_port} / HTTP {self.client.http_port}"
             )
         self._log(f"connected: {server.name} via {server.label}, {latency} ms")
+        if recovered and self.store.get_setting("mr_network", True):
+            self._log(f"mr network: tunnel restored on {server.name}")
+            self._mr_notice(t(self.lang, "mr_network_recovered", name=server.name))
         self._render_state()
         self._set_hint(t(self.lang, "data_flow_ok"))
         self._refresh_metrics()
@@ -1972,6 +2045,8 @@ class MainWindow(QMainWindow):
         self.uptime_chip.setVisible(False)
         self._set_state(STATE_RECONNECTING)
         self._log("recovering tunnel")
+        if self.store.get_setting("mr_network", True):
+            self._log("mr network: connection dropped; the assistant is looking for the best exit")
         self._start_task(
             self.client.disconnect,
             lambda _result=None: self._recovery_after_stop(),
@@ -2001,6 +2076,9 @@ class MainWindow(QMainWindow):
         self.state = STATE_IDLE
         self.connected_at = None
         self._log("auto reconnect gave up")
+        if self.store.get_setting("mr_network", True):
+            self._log("mr network: every candidate exit failed; waiting for the user")
+            self._mr_notice(t(self.lang, "mr_network_gave_up"))
         self._render_state()
         self._update_tray()
         self._set_hint(t(self.lang, "auto_reconnect_failed"))
@@ -2024,18 +2102,32 @@ class MainWindow(QMainWindow):
             self.store.select_server(server.id)
             self.current_server = server
             self.refresh_table()
+            if self.store.get_setting("mr_network", True):
+                self._mr_notice(t(self.lang, "mr_network_notice", name=server.name))
         self._connect_async()
 
+    def _mr_notice(self, message: str) -> None:
+        """Tray notification signed by Mr. Network, the assistant."""
+        if self.tray.isVisible():
+            self.tray.showMessage(
+                t(self.lang, "mr_network_title"),
+                message,
+                connected_icon(),
+                6000,
+            )
+
     def _recovery_server(self) -> Optional[VpnServer]:
-        if not self.store.get_setting("smart_connect", False):
-            return self.current_server
-        ranked = rank_servers(
-            self.store.profile.servers,
-            self.pings,
-            self.delays,
-            exclude=self._failed_servers,
-        )
-        return ranked[0] if ranked else None
+        # The assistant ranks every exit so the replacement is the best one
+        # still available, not just the last server.
+        if self.store.get_setting("smart_connect", False) or self.store.get_setting("mr_network", True):
+            ranked = rank_servers(
+                self.store.profile.servers,
+                self.pings,
+                self.delays,
+                exclude=self._failed_servers,
+            )
+            return ranked[0] if ranked else None
+        return self.current_server
 
     # ------------------------------------------------------------------ state / chips
 
@@ -2152,6 +2244,20 @@ class MainWindow(QMainWindow):
             return f"{hours:02d}:{minutes:02d}:{secs:02d}"
         return f"{minutes:02d}:{secs:02d}"
 
+    def _update_network_chip(self) -> None:
+        """Mr. Network status: on by default, toggleable from settings."""
+        if not hasattr(self, "network_chip"):
+            return
+        if self.store.get_setting("mr_network", True):
+            self.network_chip.setText(t(self.lang, "mr_network_active"))
+            self.network_chip.setObjectName("chipOk")
+        else:
+            self.network_chip.setText(t(self.lang, "mr_network_off"))
+            self.network_chip.setObjectName("chip")
+        self.network_chip.setToolTip(t(self.lang, "mr_network_identity"))
+        self.network_chip.style().unpolish(self.network_chip)
+        self.network_chip.style().polish(self.network_chip)
+
     def _update_proxy_chip(self) -> None:
         if not hasattr(self, "proxy_chip"):
             return
@@ -2201,6 +2307,7 @@ class MainWindow(QMainWindow):
         for key, value in values.items():
             self.store.settings[key] = value
         self.store.save()
+        self._update_network_chip()
         if theme_changed:
             self._apply_stylesheet()
             self._update_theme_button()

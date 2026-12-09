@@ -14,7 +14,6 @@ from .links import (
     decode_url,
     decode_vmess_json,
     endpoint_of,
-    is_local_link,
     parse_outbound,
 )
 from .models import VpnServer
@@ -92,6 +91,20 @@ def _parse_json(json_text: str) -> list[VpnServer]:
     return servers
 
 
+def _is_json_config(link: str) -> bool:
+    return (link or "").lstrip().startswith("{")
+
+
+def dedup_key(link: str, name: str) -> str:
+    """Identity of a server for merging/refresh deduplication.
+
+    A JSON config may be renamed under several display names (.info user lines
+    point at the same outbound), so identical links with different names are
+    different servers. URI links are canonical: same link = same server.
+    """
+    return f"{link}|{name}" if _is_json_config(link) else link
+
+
 def _parse_links(text: str) -> list[VpnServer]:
     seen: set[str] = set()
     servers: list[VpnServer] = []
@@ -108,8 +121,7 @@ def _parse_links(text: str) -> list[VpnServer]:
         if not name:
             endpoint = endpoint_of(link)
             name = endpoint[0] if endpoint else f"Server {len(servers) + 1}"
-        # Local configs may share a link but differ by name; show all of them.
-        key = f"{link}|{name}" if is_local_link(link) else link
+        key = dedup_key(link, name)
         if key in seen:
             continue
         seen.add(key)

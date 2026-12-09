@@ -13,12 +13,13 @@ from .runner import app_data_dir
 DEFAULT_SETTINGS: dict[str, Any] = {
     "language": "fa",
     "theme": "dark",
-    "socks_port": 20808,
-    "http_port": 20809,
+    "socks_port": 10808,
+    "http_port": 10809,
     "use_system_proxy": True,
     "minimize_to_tray": True,
     "probe_interval": 20,
     "smart_connect": False,
+    "mr_network": True,
     "always_on": True,
     "seen_notices": [],
 }
@@ -64,14 +65,13 @@ class Store:
 
     @staticmethod
     def _migrate_legacy_ports(settings: dict[str, Any]) -> None:
-        """Move pre-1.7.7 default ports (10808/10809) to 20808/20809.
+        """Move the 1.7.7-era default ports (20808/20809) to 10808/10809.
 
-        Older builds stored those values, and they collide with v2rayN's
-        default ports, so a machine running both apps fought over 10808 on
-        every start. Values equal to the legacy default are migrated once;
-        any other user-chosen port is left untouched.
+        Those builds stored 20808/20809 as the default. The requested system-
+        proxy ports are 10808/10809, so values equal to the old default range
+        are migrated once; any other user-chosen port is left untouched.
         """
-        for key, legacy in (("socks_port", 10808), ("http_port", 10809)):
+        for key, legacy in (("socks_port", 20808), ("http_port", 20809)):
             if settings.get(key) == legacy:
                 settings[key] = DEFAULT_SETTINGS[key]
 
