@@ -29,12 +29,7 @@ _DNS_SERVERS = ("localhost", "1.1.1.1", "8.8.8.8", "9.9.9.9", "1.0.0.1")
 
 
 def _dns_section() -> dict[str, Any]:
-    # queryStrategy pins every destination-domain resolution to IPv4. Without it a
-    # domain that returns AAAA makes xray try IPv6 first; on an IPv4-only proxy egress
-    # that first attempt times out and then falls back to IPv4, which is the "slow
-    # first Google search, then fine" the user sees. YouTube QUIC is unaffected (it is
-    # force-routed to TCP/TLS by the udp:443 BLOCK rule), which is why it looked fast.
-    return {"servers": list(_DNS_SERVERS), "queryStrategy": "UseIPv4"}
+    return {"servers": list(_DNS_SERVERS)}
 
 # Xray only accepts plain VLESS/Trojan (no TLS/Reality, no VLESS encryption)
 # for private, loopback or link-local addresses; anything else aborts the whole
