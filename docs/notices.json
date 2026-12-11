@@ -2,6 +2,24 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-7-17-2026",
+      "level": "info",
+      "platforms": ["windows", "linux"],
+      "min_version": "1.7.8",
+      "max_version": "1.7.16",
+      "update": true,
+      "title": {
+        "fa": "به\u200cروزرسانی به نسخهٔ ۱.۷.۱۷",
+        "en": "Update to version 1.7.17",
+        "de": "Update auf Version 1.7.17"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۷.۱۷ یک رفع‌شکست‌دهی را برمی‌گرداند: «آقای شبکه» و «اتصال هوشمند» دیگر هنگام انتخابِ خودکار (درِ قطعی یا تستِ شبکه) سرورهای باِ نامِ دامنه‌ی `.info` را انتخاب نمی‌کنند، مگرِ آن‌که **هیچِ سرورِ دیگری درِ دسترس نباشد** (وصل‌شدنِ ازِ یکِ خروجیِ `.info` همیشه بهترِ ازِ قطعِ کامل است). نمایشِ لیستِ سرورها بدونِ تغییر است؛ فقط اولویتِ انتخابِ خودکار اصلاح شد. درِ نسخه‌ی اندرویدِ هم‌زمانِ ۱.۷.۱۴، «آقای شبکه» هم به‌عنوانِ دستیارِ هوشمندِ اتوماتیکِ پیش‌فرض فعال است.",
+        "en": "Version 1.7.17 fixes a failover flaw: when the connection drops or servers are tested, Mr. Network and Smart Connect no longer auto-pick `.info`-named servers unless **no other server is reachable** (any exit beats a full drop-out). The server list display is unchanged; only the auto-selection priority was fixed. In the matching Android 1.7.14, Mr. Network also ships enabled by default.",
+        "de": "Version 1.7.17 behebt einen Fehlerschalt-Defekt: Wenn die Verbindung abfällt oder Server getestet werden, wählen Herr Netzwerk und Smart Connect keine `.info`-Server mehr automatisch aus, **außer kein anderer Server erreichbar ist**. Die Serverliste bleibt unverändert; nur die Auswahlpriorität wurde korrigiert. In Android 1.7.14 ist Herr Netzwerk standardmäßig aktiviert."
+      }
+    },
+    {
       "id": "update-to-1-7-16-2026",
       "level": "info",
       "platforms": ["windows", "linux"],

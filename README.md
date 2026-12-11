@@ -6,14 +6,14 @@
 ![Windows](https://img.shields.io/badge/platform-Windows-blue)
 ![Linux](https://img.shields.io/badge/platform-Linux-yellow)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF)
-![Version](https://img.shields.io/badge/version-1.7.7-blue)
+![Version](https://img.shields.io/badge/version-1.7.17-blue)
 
 **SchnellVPN** is a VPN client built on **Xray-core**, shipped for three platforms that share the
 same engine, link formats and honesty checks (no "connected" before data really flows):
 
 | | 🤖 **Android** (stable) | 🪟 **Windows** | 🐧 **Linux** |
 | --- | --- | --- | --- |
-| Version | **1.7.7** | **1.7.7** | **1.7.7** |
+| Version | **1.7.14** | **1.7.17** | **1.7.17** |
 | Built with | Kotlin + Jetpack Compose | Python + PySide6 | Python + PySide6 |
 | Engine | AndroidLibXrayLite | Xray-core 26.x (`xray.exe`, bundled) | Xray-core (bundled) |
 | Tunnel | TUN (VpnService) + hev-socks5-tunnel | SOCKS/HTTP + WinINET system proxy | SOCKS/HTTP + GNOME (GSettings) proxy |
@@ -63,6 +63,7 @@ Privacy + Recon + Assessment = complete security workflow.
 - ✅ **پینگ واقعی تونل در صفحه‌ی سرورها**: سرورِ متصل همان پینگ واقعی صفحه‌ی خانه را نشان می‌دهد.
 - ✅ **پایش مداوم عبور داده**: هر ۳۰ ثانیه تونل تست می‌شود (۹۰ ثانیه وقتی صفحه خاموش است)؛ در صورت قطع داده «بدون داده» نمایش داده و اتصال خودکار قطع می‌شود.
 - ✅ **اتصال هوشمند (بهترین سرور)**: دکمه‌ی ⚡ همه‌ی سرورها را تست و سریع‌ترین را وصل می‌کند و در صورت عدم پاسخ‌دهی **خودکار** به سرور بعدی سوئیچ می‌شود؛ انتخاب دستی سرور همیشه محترم است.
+- ✅ **آقای شبکه (دستیار هوشمند اتوماتیک)**: پیش‌فرض **روشن** است؛ وقتی اتصال می‌افتد، بهترین سرور جایگزین را خودکار انتخاب می‌کند و با اعلانِ نام‌دار خبرت می‌دهد. در تنظیمات می‌توانی خاموشش کنی؛ چیپِ «🧑‍💻 آقای شبکه» هم در صفحه‌ی خانه وضعیت را نشان می‌دهد.
 - ✅ **ویرایش هر سرور**: تغییر نام و لینک کانفیگ با دکمه‌ی مداد.
 - ✅ **تغییر سرور در حین اتصال**: با انتخاب سرور جدید، اتصال کامل قطع و دوباره وصل می‌شود.
 - ✅ **پینگ مجدد سرور انتخاب‌شده** از نوار پایین کنار دکمه‌ی اتصال/قطع.

@@ -119,6 +119,33 @@ private val TRANSLATIONS: Map<String, List<String>> = mapOf(
         "⚡ 最速に接続し、失敗時は自動切替"
     ),
     "در حال تست سرورها…" to listOf("Testing servers…", "Server werden getestet…", "서버 테스트 중…", "サーバーをテスト中…"),
+
+    // آقای شبکه (دستیار هوشمند اتوماتیک)
+    "آقای شبکه" to listOf("Mr. Network", "Herr Netzwerk", "Mr. 네트워크", "Mr. ネットワーク"),
+    "آقای شبکه (دستیار هوشمند اتوماتیک)" to listOf(
+        "Mr. Network (auto assistant)",
+        "Herr Netzwerk (Auto-Assistent)",
+        "Mr. 네트워크 (자동 도우미)",
+        "Mr. ネットワーク（自動アシスタント）"
+    ),
+    "در صورت قطعی، بهترین سرور جایگزین را انتخاب می‌کند و با اعلان خبرت می‌کند" to listOf(
+        "On a drop, picks the best alternative server and notifies you",
+        "Bei Ausfall wählt er den besten Ersatzserver und benachrichtigt dich",
+        "끊김 시 최고의 대체 서버를 선택하고 알립니다",
+        "切断時に最適な代替サーバーを選択し、通知します"
+    ),
+    "فعال — بهترین سرور را برایت انتخاب می‌کند" to listOf(
+        "On — picks the best server for you",
+        "Aktiv — wählt den besten Server für dich",
+        "켜짐 — 최고의 서버를 선택합니다",
+        "有効 — 最適サーバーを選択します"
+    ),
+    "همه سرورها در دسترس نبودند؛ اتصال را دستی برقرار کن" to listOf(
+        "No server was reachable; please connect manually",
+        "Kein Server war erreichbar; bitte manuell verbinden",
+        "도달 가능한 서버가 없습니다; 수동으로 연결하세요",
+        "到達可能なサーバーがありません。手動で接続してください"
+    ),
     "در حال پینگ…" to listOf("Pinging…", "Ping läuft…", "핑 중…", "Ping 中…"),
     "ویرایش سرور" to listOf("Edit server", "Server bearbeiten", "서버 편집", "サーバーを編集"),
     "نام سرور" to listOf("Server name", "Servername", "서버 이름", "サーバー名"),
@@ -391,6 +418,26 @@ fun translateText(text: String, lang: AppLanguage): String {
             AppLanguage.DE -> "Bester Server: $n"
             AppLanguage.KO -> "최고 서버: $n"
             AppLanguage.JA -> "最適サーバー: $n"
+            else -> text
+        }
+    }
+    Regex("^اتصال افتاد؛ سرور جایگزین \\((.+)\\) را برایت انتخاب کردم$").find(text)?.let { m ->
+        val n = m.groupValues[1]
+        return when (lang) {
+            AppLanguage.EN -> "Connection dropped; I picked a replacement server ($n) for you"
+            AppLanguage.DE -> "Verbindung unterbrochen; ich habe einen Ersatzserver ($n) für dich ausgewählt"
+            AppLanguage.KO -> "연결이 끊어졌습니다; 대체 서버($n)를 선택했습니다"
+            AppLanguage.JA -> "接続が途切れました。代替サーバー（$n）を選択しました"
+            else -> text
+        }
+    }
+    Regex("^اتصال برقرار شد؛ سرور (.+)$").find(text)?.let { m ->
+        val n = m.groupValues[1]
+        return when (lang) {
+            AppLanguage.EN -> "Reconnected on server $n"
+            AppLanguage.DE -> "Verbindung über Server $n wiederhergestellt"
+            AppLanguage.KO -> "서버 $n으로 재연결되었습니다"
+            AppLanguage.JA -> "サーバー $n で接続を復旧しました"
             else -> text
         }
     }

@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
     private var language by mutableStateOf(AppLanguage.FA)
     private var smartConnect by mutableStateOf(false)
     private var smartProtocol by mutableStateOf(false)
+    private var mrNetwork by mutableStateOf(true)
     private var tuningProtocol by mutableStateOf(false)
     private var showHotspotInfo by mutableStateOf(false)
     private var hotspotIps by mutableStateOf<List<String>>(emptyList())
@@ -262,6 +263,7 @@ class MainActivity : ComponentActivity() {
         Localization.language.value = language
         smartConnect = ProfileManager.loadSmartConnect(this)
         smartProtocol = ProfileManager.loadSmartProtocol(this)
+        mrNetwork = ProfileManager.loadMrNetwork(this)
 
         setContent {
             val colors = if (isDark) DarkColors else LightColors
@@ -392,6 +394,7 @@ class MainActivity : ComponentActivity() {
                                             dataMB = dataMB,
                                             glass = glass,
                                             isDark = isDark,
+                                            mrNetwork = mrNetwork,
                                             profiles = profiles,
                                             activeProfileId = activeProfileId,
                                             onSwitchProfile = { switchProfile(it) },
@@ -514,6 +517,11 @@ class MainActivity : ComponentActivity() {
                                             onToggleSmartProtocol = {
                                                 smartProtocol = !smartProtocol
                                                 ProfileManager.saveSmartProtocol(this@MainActivity, smartProtocol)
+                                            },
+                                            mrNetwork = mrNetwork,
+                                            onToggleMrNetwork = {
+                                                mrNetwork = !mrNetwork
+                                                ProfileManager.saveMrNetwork(this@MainActivity, mrNetwork)
                                             },
                                             tuningProtocol = tuningProtocol,
                                             onRunProtocolTune = { runProtocolTune(scope) },
@@ -1533,6 +1541,7 @@ fun HomeScreen(
     dataMB: Float,
     glass: Boolean,
     isDark: Boolean,
+    mrNetwork: Boolean,
     profiles: List<ServerProfile>,
     activeProfileId: Int,
     onSwitchProfile: (Int) -> Unit,
@@ -1610,6 +1619,33 @@ fun HomeScreen(
             StatBox(colors, "حجم مصرفی", "${"%.1f".format(dataMB)} MB", Modifier.weight(1f), glass, isDark)
         }
 
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .panel(colors, glass, isDark, RoundedCornerShape(18.dp))
+                .clickable { onOpenSettings() }
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("🧑‍💻", fontSize = 20.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("آقای شبکه", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (mrNetwork) "فعال — بهترین سرور را برایت انتخاب می‌کند" else "غیرفعال",
+                    color = if (mrNetwork) colors.teal else colors.textDim,
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                if (mrNetwork) "✓" else "—",
+                color = if (mrNetwork) colors.teal else colors.textDim,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Spacer(Modifier.height(14.dp))
         TopAppsCard(colors, glass, isDark)
     }
@@ -2087,6 +2123,8 @@ fun SettingsScreen(
     onToggleSmartConnect: () -> Unit,
     smartProtocol: Boolean,
     onToggleSmartProtocol: () -> Unit,
+    mrNetwork: Boolean,
+    onToggleMrNetwork: () -> Unit,
     tuningProtocol: Boolean,
     onRunProtocolTune: () -> Unit,
     onProbeUdpTunnel: () -> Unit,
@@ -2153,6 +2191,14 @@ fun SettingsScreen(
             "دکمه‌ی ⚡ سریع‌ترین را وصل می‌کند؛ در صورت قطعی خودکار سوئیچ می‌شود",
             smartConnect,
             onToggleSmartConnect
+        )
+        Spacer(Modifier.height(10.dp))
+        SettingRow(
+            colors,
+            "آقای شبکه (دستیار هوشمند اتوماتیک)",
+            "در صورت قطعی، بهترین سرور جایگزین را انتخاب می‌کند و با اعلان خبرت می‌کند",
+            mrNetwork,
+            onToggleMrNetwork
         )
         Spacer(Modifier.height(10.dp))
         SettingRow(

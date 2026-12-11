@@ -33,6 +33,9 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         private const val TAG = "SchnellVPN"
         private const val CHANNEL_ID = "schnellvpn_service"
         private const val NOTIF_ID = 1
+        /** کانال جدا برای اعلان‌های شخصیتی «آقای شبکه» تا اعلانِ پیش‌زمینه‌ی VPN را پاک نکند. */
+        private const val MR_CHANNEL_ID = "schnellvpn_mr_network"
+        private const val MR_NOTIF_ID = 2
         const val SOCKS_PORT = 10808
         private const val TUN_IPV4 = "10.0.0.2"
         private const val TUN_MTU = 1500
@@ -53,6 +56,8 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     private var currentLink: String? = null
     /** سرورهایی که در همین جلسه امتحان شده‌اند تا سوئیچ خودکار بین دو سرور مرده بک‌اند‌فورث نشود. */
     private val failoverTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** نام سروری که «آقای شبکه» پس از قطعی به آن سوئیچ کرد؛ برای اعلانِ «اتصال برقرار شد». */
+    private var lastFailoverServer: String? = null
 
     private val isConnected = AtomicBoolean(false)
     private val isConnecting = AtomicBoolean(false)
@@ -103,6 +108,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 val link = intent.getStringExtra(EXTRA_LINK)
                 if (!link.isNullOrEmpty()) {
                     failoverTried.clear()
+                    lastFailoverServer = null
                     startVpn(link)
                 } else {
                     Log.e(TAG, "Link is empty")
@@ -373,16 +379,25 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                     failures = 0
                     VpnStatus.setDataFlowing(true)
                     VpnStatus.setTunnelLatency(ms.toInt())
+                    val rec = lastFailoverServer
+                    if (rec != null && ProfileManager.loadMrNetwork(this@SchnellVpnService)) {
+                        mrNotice("اتصال برقرار شد؛ سرور $rec")
+                    }
+                    lastFailoverServer = null
                 } else {
                     failures++
                     VpnStatus.setDataFlowing(false)
                     if (failures >= 4) {
                         val smart = ProfileManager.loadSmartConnect(this@SchnellVpnService)
-                        if (smart && tryFailover()) break
-                        VpnStatus.setLastError(
-                            if (smart) "هیچ سرور دیگری جواب نداد — اتصال قطع شد"
-                            else "داده‌ای از تونل رد نمی‌شود — اتصال قطع شد"
-                        )
+                        val mr = ProfileManager.loadMrNetwork(this@SchnellVpnService)
+                        val auto = smart || mr
+                        if (auto && tryFailover()) break
+                        if (auto) {
+                            if (mr) mrNotice("همه سرورها در دسترس نبودند؛ اتصال را دستی برقرار کن")
+                            VpnStatus.setLastError("هیچ سرور دیگری جواب نداد — اتصال قطع شد")
+                        } else {
+                            VpnStatus.setLastError("داده‌ای از تونل رد نمی‌شود — اتصال قطع شد")
+                        }
                         cleanupResources()
                         break
                     }
@@ -392,8 +407,8 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     }
 
     /**
-     * در حالت «اتصال هوشمند»، وقتی سرور فعلی جواب نمی‌دهد به سرور بعدی (کم‌ترین پینگ) سوئیچ می‌کند.
-     * انتخاب پروفایل در ProfileStore ذخیره می‌شود تا UI هم همگام شود.
+     * در حالت «اتصال هوشمند» یا «آقای شبکه»، وقتی سرور فعلی جواب نمی‌دهد به سرور بعدی
+     * (کم‌ترین پینگ) سوئیچ می‌کند. انتخاب پروفایل در ProfileStore ذخیره می‌شود تا UI هم همگام شود.
      */
     private fun tryFailover(): Boolean {
         val oldLink = currentLink ?: return false
@@ -428,6 +443,9 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         VpnStatus.setCurrentServerLink(next.link)
         currentLink = next.link
         updateNotification("⏳ سوئیچ به ${next.name}…", true)
+        if (ProfileManager.loadMrNetwork(this)) {
+            mrNotice("اتصال افتاد؛ سرور جایگزین (${next.name}) را برایت انتخاب کردم")
+        }
         startVpn(next.link)
         return true
     }
@@ -510,8 +528,12 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     // ========== Notification ==========
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "SchnellVPN", NotificationManager.IMPORTANCE_LOW)
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(MR_CHANNEL_ID, "آقای شبکه", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }
@@ -563,6 +585,34 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 .notify(NOTIF_ID, buildNotification(text, ongoing))
         } catch (e: Exception) {
             Log.w(TAG, "Notif error: ${e.message}")
+        }
+    }
+
+    /**
+     * اعلانِ کوتاهِ شخصیت‌دار «آقای شبکه» — دقیقاً مثل نوتیفیکیشن تری دسکتاپ.
+     * روی کانالِ جدا نمایش می‌شود و پس از چند ثانیه از بین می‌رود.
+     */
+    private fun mrNotice(message: String) {
+        try {
+            val lang = AppLanguage.fromCode(ProfileManager.loadLanguage(this))
+            val pi = PendingIntent.getActivity(
+                this, 2,
+                Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(this, MR_CHANNEL_ID)
+                .setContentTitle("🧑‍💻 " + translateText("آقای شبکه", lang))
+                .setContentText(translateText(message, lang))
+                .setSmallIcon(R.drawable.ic_stat_schnell)
+                .setLargeIcon(largeIcon)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            getSystemService(NotificationManager::class.java).notify(MR_NOTIF_ID, notification)
+            Log.d(TAG, "Mr. Network: $message")
+        } catch (e: Exception) {
+            Log.w(TAG, "Mr. Network notif error: ${e.message}")
         }
     }
 }

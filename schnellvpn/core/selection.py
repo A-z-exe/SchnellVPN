@@ -3,6 +3,13 @@
 The ranking mirrors the table sort: a measured data-flow delay beats a bare
 TCP/TLS ping, servers with no measurement go last, and ties keep the list
 order stable by name.
+
+Pinned servers (link contains ``info.``) are **demoted to the end** of the
+automatic ranking: the network check (smart connect / Mr. Network) must not
+pick an ``.info`` domain while a plain server is available. They are still
+returned when nothing else is reachable, so the assistant prefers connecting
+through a pinned exit over giving up entirely. Display order in the table
+sorts separately and keeps pinned servers at the top.
 """
 
 from __future__ import annotations
@@ -35,9 +42,10 @@ def rank_servers(
 
     def key(server: VpnServer):
         score = server_score(server, pings, delays)
-        # `info.` servers are pinned first, then by measured score.
+        # Pinned `info.` servers are demoted last: the network check never
+        # picks them while any plain server is available.
         return (
-            not server.pinned,
+            server.pinned,
             score is None,
             score if score is not None else 0,
             server.name.lower(),

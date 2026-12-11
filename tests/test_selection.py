@@ -46,7 +46,8 @@ def test_score_prefers_delay_then_ping():
     assert server_score(server, {}, {}) is None
 
 
-def test_info_servers_are_pinned_first():
+def test_info_servers_are_demoted_in_selection():
+    """The network check must not pick an .info domain while a plain server works."""
     slow_info = VpnServer(
         id=1, name="info-slow", label="VMess", link="vless://a@info.example.com:443"
     )
@@ -56,9 +57,38 @@ def test_info_servers_are_pinned_first():
         pings={1: 900, 2: 10},
         delays={},
     )
-    assert [s.id for s in ranked] == [1, 2]
+    # The fast plain server wins even though the .info one is pinned in the
+    # table display.
+    assert [s.id for s in ranked] == [2, 1]
     assert slow_info.pinned is True
     assert fast.pinned is False
+
+
+def test_info_server_still_selected_when_alone():
+    """Fallback: if only .info exits are reachable the assistant may use them."""
+    slow_info = VpnServer(
+        id=1, name="info-slow", label="VMess", link="vless://a@info.example.com:443"
+    )
+    fast_info = VpnServer(
+        id=2, name="info-fast", label="VMess", link="vless://b@info.other.com:443"
+    )
+    ranked = rank_servers(
+        [slow_info, fast_info],
+        pings={1: 900, 2: 30},
+        delays={},
+    )
+    assert [s.id for s in ranked] == [2, 1]
+
+
+def test_info_domain_not_picked_by_mr_network_failover():
+    """Mr. Network (recovery path) ranks the same way: .info exits last."""
+    plain = _server(1, "plain")
+    info = VpnServer(
+        id=2, name="info", label="VMess", link="vless://c@info.example.com:443"
+    )
+    # No measurements at all: plain server (unknown but not pinned) beats .info.
+    ranked = rank_servers([info, plain], pings={}, delays={})
+    assert [s.id for s in ranked] == [1, 2]
 
 
 def test_info_match_is_case_insensitive_and_anywhere_in_link():

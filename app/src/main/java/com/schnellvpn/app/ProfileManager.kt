@@ -26,6 +26,7 @@ object ProfileManager {
     private const val KEY_LANGUAGE = "language"
     private const val KEY_SMART_CONNECT = "smart_connect"
     private const val KEY_SMART_PROTOCOL = "smart_protocol"
+    private const val KEY_MR_NETWORK = "mr_network"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -174,6 +175,14 @@ object ProfileManager {
 
     fun loadSmartProtocol(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SMART_PROTOCOL, false)
+
+    /** آقای شبکه: دستیار هوشمند اتوماتیک — انتخاب بهترین سرور و سوئیچ خودکار در قطعی. پیش‌فرض روشن. */
+    fun saveMrNetwork(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MR_NETWORK, enabled).apply()
+    }
+
+    fun loadMrNetwork(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MR_NETWORK, true)
 
     fun saveAutoConnect(context: Context, enabled: Boolean) {
         prefs(context).edit()

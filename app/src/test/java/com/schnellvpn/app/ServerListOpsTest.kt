@@ -51,6 +51,40 @@ class ServerListOpsTest {
         assertFalse(ServerListOps.isInfoPinned("fast"))
     }
 
+    /** `.info` is display-only: both selection paths pick purely by lowest ping. */
+    @Test
+    fun infoServersAreNotPickedByLowestPingSelection() {
+        val info = "vless://11111111-2222-3333-4444-555555555555@info.example.com:443?type=tcp&security=tls#info-srv"
+        val fast = "vless://11111111-2222-3333-4444-555555555555@fast.example.com:443?type=tcp&security=tls#fast"
+        val servers = listOf(srv(1, info, 900), srv(2, fast, 30))
+
+        // smart-connect path: minByOrNull { pingMs } (MainActivity.smartConnectAndConnect)
+        val best = servers.filter { it.pingMs != null && !ServerListOps.isLocalLink(it.link) }
+            .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
+        assertEquals(fast, best?.link)
+        assertEquals(30, best?.pingMs)
+
+        // failover path: sortedBy { pingMs ?: MAX } firstOrNull (SchnellVpnService.tryFailover)
+        val next = servers.sortedBy { it.pingMs ?: Int.MAX_VALUE }.firstOrNull()
+        assertEquals(fast, next?.link)
+        assertEquals(30, next?.pingMs)
+    }
+
+    /** Lowest ping wins even when the info server is unreachable and the fast one is reachable. */
+    @Test
+    fun lowestPingWinsOverUnreachableInfo() {
+        val info = "vless://11111111-2222-3333-4444-555555555555@info.example.com:443?type=tcp&security=tls#info-srv"
+        val fast = "vless://11111111-2222-3333-4444-555555555555@fast.example.com:443?type=tcp&security=tls#fast"
+        val servers = listOf(srv(1, info, null), srv(2, fast, 40))
+
+        val next = servers.sortedBy { it.pingMs ?: Int.MAX_VALUE }.firstOrNull()
+        assertEquals(fast, next?.link)
+
+        val best = servers.filter { it.pingMs != null && !ServerListOps.isLocalLink(it.link) }
+            .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
+        assertEquals(fast, best?.link)
+    }
+
     @Test
     fun applyPingsSortsRenumbersAndKeepsSelectionByLink() {
         val numbered = listOf(srv(1, "slow"), srv(2, "fast"), srv(3, "dead"), srv(4, "mid"))
