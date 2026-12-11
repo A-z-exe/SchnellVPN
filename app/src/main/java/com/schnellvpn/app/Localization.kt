@@ -436,7 +436,7 @@ fun translateText(text: String, lang: AppLanguage): String {
         return when (lang) {
             AppLanguage.EN -> "Reconnected on server $n"
             AppLanguage.DE -> "Verbindung über Server $n wiederhergestellt"
-            AppLanguage.KO -> "서버 $n으로 재연결되었습니다"
+            AppLanguage.KO -> "서버 ${n}으로 재연결되었습니다"
             AppLanguage.JA -> "サーバー $n で接続を復旧しました"
             else -> text
         }
