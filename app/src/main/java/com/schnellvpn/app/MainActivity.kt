@@ -356,7 +356,10 @@ class MainActivity : ComponentActivity() {
                 if (language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
             MaterialTheme {
-                Surface(color = colors.bg, modifier = Modifier.fillMaxSize()) {
+                // با targetSdk 36، روی اندروید ۱۵ به بعد UI پشت نوارهای سیستم کشیده می‌شود؛
+                // این padding باعث می‌شود نوار اتصال/ناوبری پایین و محتوای بالای صفحه
+                // همیشه جلوی دکمه‌های home/back و نوار وضعیت بمانند (روی نسخه‌های قدیمی بی‌اثر است)
+                Surface(color = colors.bg, modifier = Modifier.fillMaxSize().systemBarsPadding()) {
                     Box(Modifier.fillMaxSize()) {
                         if (showSplash) {
                             SplashScreen(colors)

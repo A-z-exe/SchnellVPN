@@ -663,6 +663,9 @@ def install(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     script = Path(tempfile.gettempdir()) / f"schnellvpn-update-{os.getpid()}.ps1"
     _prune_helper_scripts(script)
+    # UTF-8 *with BOM*: PowerShell 5.1 decodes a BOM-less script with the system
+    # ANSI code page, which mangles non-ASCII paths (e.g. a Persian username in
+    # %TEMP%). The BOM makes it read UTF-8 on every Windows version we ship.
     script.write_text(
         _helper_script(
             target,
@@ -675,7 +678,7 @@ def install(
             old_pid,
             old_parent_pid,
         ),
-        encoding="ascii",
+        encoding="utf-8-sig",
     )
     flags = 0
     if sys.platform == "win32":

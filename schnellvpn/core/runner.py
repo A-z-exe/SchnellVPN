@@ -36,6 +36,20 @@ def xray_name() -> str:
     return "xray.exe" if sys.platform == "win32" else "xray"
 
 
+def is_admin() -> bool:
+    """Whether the process can create the wintun TUN adapter.
+
+    On Windows the TUN inbound needs elevation to install the device; every
+    other platform (or a missing API) is reported as "no admin needed".
+    """
+    if sys.platform != "win32":
+        return True
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
 def find_binary() -> Optional[Path]:
     env = os.environ.get("SCHNELLVPN_XRAY")
     if env and Path(env).is_file():

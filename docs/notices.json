@@ -2,6 +2,24 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-7-18-2026",
+      "level": "info",
+      "platforms": ["windows", "linux"],
+      "min_version": "1.7.8",
+      "max_version": "1.7.17",
+      "update": true,
+      "title": {
+        "fa": "به\u200cروزرسانی به نسخهٔ ۱.۷.۱۸",
+        "en": "Update to version 1.7.18",
+        "de": "Update auf Version 1.7.18"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۷.۱۸ حالتِ تازه‌ی **TUN** را اضافه می‌کند: کلِ ترافیکِ سیستم (ازِ جمله‌ی برنامه‌هایی که پروکسی را نمی‌فهمند) ازِ تونل رد می‌شود؛ سایت‌هایی که باِ پروکسی باز نمی‌شدند (نمونه: asus.com) حالا باز می‌شوند. هسته‌ی ویندوز ۷ هم بهِ آخرینِ نسخه به‌روز شده است، پس **همه‌یِ پروتکل‌ها** وِ موتورِ تأخیر رویِ Win7 کار می‌کنند، و به‌روزرسانیِ درون‌برنامه‌ای رویِ نام‌کاربری‌هایِ فارسی/غیرASCII دیگر خراب نمی‌شود. درِ نسخه‌ی اندرویدِ هم‌زمانِ ۱.۷.۱۵، مشکلِ پنهان‌شدنِ نوارِ پایینِ پشتِ نوارِ ناوبریِ سیستم رفع شده است.",
+        "en": "Version 1.7.18 adds a new **TUN mode**: every system app is tunnelled, so sites that failed in proxy mode (e.g. asus.com) now open. The Windows 7 build now ships the latest Xray core, so all protocols and the delay engine work on Win7 again, and in-app updates no longer break on non-ASCII (Persian) usernames. In the matching Android 1.7.15, the bottom bar is no longer hidden behind the system navigation bar.",
+        "de": "Version 1.7.18 fügt einen neuen **TUN-Modus** hinzu: Der gesamte Systemverkehr wird getunnelt, sodass Seiten, die im Proxy-Modus nicht funktionierten (z. B. asus.com), jetzt geöffnet werden. Das Windows-7-Build nutzt jetzt den neuesten Xray-Kern, damit alle Protokolle und die Latenzmessung auf Win7 wieder funktionieren, und In-App-Updates brechen bei Nicht-ASCII-Benutzernamen nicht mehr ab. In Android 1.7.15 ist die untere Leiste nicht mehr hinter der Systemnavigation verborgen."
+      }
+    },
+    {
       "id": "update-to-1-7-17-2026",
       "level": "info",
       "platforms": ["windows", "linux"],

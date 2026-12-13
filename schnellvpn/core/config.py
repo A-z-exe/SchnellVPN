@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import sys
 from typing import Any, Mapping, Optional
 
 from .links import LinkError, is_local_host, parse_outbound
@@ -119,12 +120,47 @@ def _block_outbound() -> dict[str, Any]:
     return {"protocol": "blackhole", "tag": "BLOCK"}
 
 
+# TUN inbound: Xray v26's native "tun" protocol (backed by wintun.dll on
+# Windows). autoSystemRoutingTable installs a default route through the
+# virtual adapter; autoOutboundsInterface hands the interface back to the OS
+# for the outbound direction. All traffic is thus tunnelled system-wide.
+def _tun_inbound() -> dict[str, Any]:
+    return {
+        "tag": "tun",
+        "protocol": "tun",
+        "settings": {
+            "name": "SchnellVPN",
+            "mtu": 1500,
+            "autoSystemRoutingTable": ["0.0.0.0/0", "::/0"],
+            "autoOutboundsInterface": "auto",
+        },
+    }
+
+
+# Traffic from the TUN adapter that must never go through the proxy.
+# Same private/loopback/link-local ranges Xray itself recognises, plus 0.0.0.0/8.
+_TUN_DIRECT_CIDRS = (
+    "0.0.0.0/8",
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.0.0.0/29",
+    "192.168.0.0/16",
+    "fc00::/7",
+    "::1/128",
+    "fe80::/10",
+)
+
+
 def build_config(
     link: str,
     socks_port: int = SOCKS_PORT,
     http_port: int = HTTP_PORT,
     api_port: Optional[int] = None,
     resolved_address: Optional[str] = None,
+    tun: bool = False,
 ) -> dict[str, Any]:
     outbound = parse_outbound(link)
     outbound["tag"] = "proxy"
@@ -144,6 +180,34 @@ def build_config(
     inbounds: list[dict[str, Any]] = [_socks_inbound(socks_port)]
     if 1 <= http_port <= 65535:
         inbounds.append(_http_inbound(http_port))
+    if tun:
+        inbounds.append(_tun_inbound())
+
+    rules: list[dict[str, Any]] = [
+        # Some networks/servers drop QUIC; force clients back to TCP/TLS.
+        {"type": "field", "network": "udp", "port": "443", "outboundTag": "BLOCK"},
+    ]
+    if tun:
+        # TUN traffic: private addresses go direct, DNS resolves through the
+        # proxy (so blocked domains are not poisoned locally), everything else
+        # follows the catch-all below. First match wins, so these come first.
+        rules.append(
+            {
+                "type": "field",
+                "inboundTag": ["tun"],
+                "ip": list(_TUN_DIRECT_CIDRS),
+                "outboundTag": "DIRECT",
+            }
+        )
+        rules.append(
+            {
+                "type": "field",
+                "inboundTag": ["tun"],
+                "port": "53",
+                "outboundTag": "proxy",
+            }
+        )
+        rules.append({"type": "field", "inboundTag": ["tun"], "outboundTag": "proxy"})
 
     config: dict[str, Any] = {
         "log": {"access": "", "error": "", "loglevel": "warning"},
@@ -152,10 +216,7 @@ def build_config(
         "dns": _dns_section(),
         "routing": {
             "domainStrategy": "AsIs",
-            "rules": [
-                # Some networks/servers drop QUIC; force clients back to TCP/TLS.
-                {"type": "field", "network": "udp", "port": "443", "outboundTag": "BLOCK"},
-            ],
+            "rules": rules,
         },
     }
 

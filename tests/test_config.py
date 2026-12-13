@@ -141,3 +141,41 @@ def test_main_config_enables_stats_api_on_requested_port():
         "inboundTag": ["api"],
         "outboundTag": "api",
     }
+
+
+def test_tun_config_adds_tun_inbound_and_routes_via_proxy():
+    config = build_config(VLESS, 10808, 10809, tun=True)
+    tags = [inbound["tag"] for inbound in config["inbounds"]]
+    assert tags == ["socks", "http", "tun"]
+    tun = config["inbounds"][2]
+    assert tun["protocol"] == "tun"
+    assert tun["settings"]["name"] == "SchnellVPN"
+    assert tun["settings"]["autoSystemRoutingTable"] == ["0.0.0.0/0", "::/0"]
+    rules = config["routing"]["rules"]
+    # Catch-all TUN rule is last; private IPs go DIRECT; DNS goes through proxy.
+    assert rules[-1] == {"type": "field", "inboundTag": ["tun"], "outboundTag": "proxy"}
+    assert {
+        "type": "field",
+        "inboundTag": ["tun"],
+        "port": "53",
+        "outboundTag": "proxy",
+    } in rules
+    private = next(r for r in rules if "ip" in r)
+    assert private["outboundTag"] == "DIRECT"
+    assert "192.168.0.0/16" in private["ip"]
+
+
+def test_tun_config_keeps_socks_http_for_probes():
+    config = build_config(VLESS, 10808, 10809, tun=True)
+    ports = [inbound.get("port") for inbound in config["inbounds"]]
+    assert 10808 in ports and 10809 in ports
+    # SOCKS/HTTP stay bound to loopback only.
+    for tag in ("socks", "http"):
+        inbound = next(i for i in config["inbounds"] if i["tag"] == tag)
+        assert inbound["listen"] == "127.0.0.1"
+
+
+def test_tun_off_by_default_does_not_add_tun():
+    config = build_config(VLESS, 10808, 10809)
+    assert all(inbound["tag"] != "tun" for inbound in config["inbounds"])
+    assert all("inboundTag" not in r for r in config["routing"]["rules"])

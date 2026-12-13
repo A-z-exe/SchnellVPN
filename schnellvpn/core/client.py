@@ -36,6 +36,9 @@ class TunnelClient:
         self.proxy = SystemProxy(SOCKS_PORT + 1, data_dir=data_dir)
         self.connected = False
         self.stats_port: Optional[int] = None
+        # True while the tunnel is system-wide (TUN adapter). The WinINET
+        # system proxy is skipped in that mode.
+        self.tun_active = False
         # Ports actually in use. They normally match the settings and can move
         # to the next free pair when another program owns the preferred ports.
         self.socks_port = SOCKS_PORT
@@ -77,6 +80,7 @@ class TunnelClient:
         http_port: int = HTTP_PORT,
         use_system_proxy: bool = True,
         probe_timeout: int = 15000,
+        tun: bool = False,
     ) -> int:
         if self.runner.running:
             self.disconnect()
@@ -97,7 +101,7 @@ class TunnelClient:
             api_port = free_port(socks + 2) or (socks + 3)
             try:
                 config = build_config(
-                    link, socks, http, api_port, resolved_address=resolved
+                    link, socks, http, api_port, resolved_address=resolved, tun=tun
                 )
             except LinkError as exc:
                 raise TunnelError("invalid_url", str(exc)) from exc
@@ -152,13 +156,19 @@ class TunnelClient:
 
         self.stats_port = api_port
         self.proxy.port = http
-        if use_system_proxy and not self.proxy.enable():
-            # The tunnel works, but Windows traffic still bypasses it, so the
-            # user's browser would keep failing while the UI says connected.
-            self.proxy.disable()
-            self.runner.stop()
-            self.stats_port = None
-            raise TunnelError("system_proxy_failed")
+        # TUN already tunnels every app system-wide (including those that
+        # ignore the WinINET proxy), so the system proxy is redundant.
+        if tun:
+            self.tun_active = True
+        else:
+            self.tun_active = False
+            if use_system_proxy and not self.proxy.enable():
+                # The tunnel works, but Windows traffic still bypasses it, so the
+                # user's browser would keep failing while the UI says connected.
+                self.proxy.disable()
+                self.runner.stop()
+                self.stats_port = None
+                raise TunnelError("system_proxy_failed")
         self.connected = True
         return latency
 
@@ -168,6 +178,7 @@ class TunnelClient:
             self.proxy.disable()
         finally:
             self.runner.stop()
+            self.tun_active = False
             self.connected = False
 
     def probe(self, socks_port: int = SOCKS_PORT, timeout_ms: int = 4000) -> Optional[int]:

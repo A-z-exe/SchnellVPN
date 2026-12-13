@@ -6,6 +6,9 @@ ROOT = Path(SPECPATH)
 datas = [
     (str(ROOT / "vendor" / "xray" / "xray.exe"), "xray"),
     (str(ROOT / "vendor" / "xray" / "LICENSE"), "xray"),
+    # wintun.dll backs the TUN adapter; it must sit next to xray.exe at runtime.
+    (str(ROOT / "vendor" / "xray" / "wintun.dll"), "xray"),
+    (str(ROOT / "vendor" / "xray" / "LICENSE-Wintun"), "xray"),
     (str(ROOT / "resources" / "schnellvpn.png"), "resources"),
     (str(ROOT / "resources" / "schnellvpn_connected.png"), "resources"),
 ]

@@ -167,7 +167,7 @@ def test_install_helper_is_hidden_and_kills_only_its_own_tree(tmp_path, monkeypa
     # A released build must not depend on PATH for PowerShell.
     assert Path(launched["args"][0]).name.lower() == "powershell.exe"
     assert "-WindowStyle" in launched["args"]
-    text = launched["script"].read_text(encoding="ascii")
+    text = launched["script"].read_text(encoding="utf-8-sig")
     assert "schnellvpn-boot-9.9.9.ok" in text
     assert "schnellvpn-update.lock" in text
     assert "install.log" in text
@@ -183,6 +183,51 @@ def test_install_helper_is_hidden_and_kills_only_its_own_tree(tmp_path, monkeypa
     assert "old build exited" in text
     if _updater.sys.platform == "win32":
         assert launched["flags"] & _updater.subprocess.CREATE_NO_WINDOW
+
+
+def test_install_helper_script_has_a_utf8_bom(tmp_path, monkeypatch):
+    """Regression: PowerShell 5.1 decodes a BOM-less script with the system
+    ANSI code page, which mangles non-ASCII paths. The helper must be UTF-8
+    *with* BOM so it reads correctly on every Windows version we ship."""
+    temp, current, update = _install_fixture(tmp_path, monkeypatch)
+    captured = {}
+
+    def fake_popen(args, **kwargs):
+        captured["script"] = Path(args[-1])
+        (temp / "schnellvpn-update.lock").touch()
+        return object()
+
+    monkeypatch.setattr(_updater.subprocess, "Popen", fake_popen)
+    _updater.install(update, current_exe=current, version="9.9.9")
+    raw = captured["script"].read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+
+
+def test_install_helper_survives_a_non_ascii_temp_dir(tmp_path, monkeypatch):
+    """A Persian username puts %TEMP% on a non-ASCII path; the quoted paths in
+    the helper must round-trip so the script PowerShell 5.1 runs is valid."""
+    temp = tmp_path / "temp-کاربر-نمونه"
+    temp.mkdir()
+    monkeypatch.setattr(_updater, "app_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(_updater.tempfile, "gettempdir", lambda: str(temp))
+    captured = {}
+
+    def fake_popen(args, **kwargs):
+        captured["script"] = Path(args[-1])
+        (temp / "schnellvpn-update.lock").touch()
+        return object()
+
+    monkeypatch.setattr(_updater.subprocess, "Popen", fake_popen)
+    current = tmp_path / "SchnellVPN.exe"
+    current.write_bytes(b"MZ old")
+    update = tmp_path / "SchnellVPN-9.9.9.exe"
+    update.write_bytes(b"MZ new")
+
+    _updater.install(update, current_exe=current, version="9.9.9")
+    raw = captured["script"].read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+    text = raw.decode("utf-8-sig")
+    assert str(temp) in text
 
 
 def test_install_fails_when_the_helper_never_starts(tmp_path, monkeypatch):
@@ -381,7 +426,7 @@ def test_helper_recovers_from_an_unowned_lock(tmp_path, monkeypatch):
 
     monkeypatch.setattr(_updater.subprocess, "Popen", fake_popen)
     _updater.install(update, current_exe=current, version="9.9.9")
-    script = captured["script"].read_text(encoding="ascii")
+    script = captured["script"].read_text(encoding="utf-8-sig")
     # The helper itself must ignore an empty/dead lock instead of exiting 0.
     assert "$owner" in script
     assert "Get-Process -Id $owner" in script

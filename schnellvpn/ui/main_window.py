@@ -44,7 +44,7 @@ from ..core.delay import measure_delays
 from ..core.links import endpoint_of
 from ..core.models import VpnServer
 from ..core.netprobe import ping_all, probe_https_proxy, probe_with_latency
-from ..core.runner import XrayProcess, find_binary
+from ..core.runner import XrayProcess, find_binary, is_admin
 from ..core.selection import rank_servers
 from ..core.store import Store
 from .dialogs import (
@@ -174,6 +174,7 @@ class MainWindow(QMainWindow):
         self._monitoring = False
         self._monitor_failures = 0
         self._flow_warning = False
+        self._tun_fallback = False
         self._stats_warned = False
         self._recovering = False
         self._reconnect_attempt = 0
@@ -1655,7 +1656,7 @@ class MainWindow(QMainWindow):
             self._apply_stylesheet()
             self._update_theme_button()
             return "done"
-        if key in ("smart_connect", "always_on", "use_system_proxy", "minimize_to_tray"):
+        if key in ("smart_connect", "always_on", "use_system_proxy", "use_tun", "minimize_to_tray"):
             if not isinstance(value, bool):
                 return "ignored"
             self.store.set_setting(key, value)
@@ -1773,6 +1774,15 @@ class MainWindow(QMainWindow):
         socks = int(settings.get("socks_port", 10808))
         http = int(settings.get("http_port", 10809))
         use_proxy = bool(settings.get("use_system_proxy", True))
+        use_tun = bool(settings.get("use_tun", False))
+        self._tun_fallback = False
+        if use_tun and not is_admin():
+            # The wintun adapter needs elevation. Fall back to the WinINET
+            # system proxy so the user still connects, and surface a warning.
+            use_tun = False
+            use_proxy = True
+            self._tun_fallback = True
+            self._log("TUN needs elevation; using the system proxy instead")
 
         self._busy = True
         self._set_state(STATE_RECONNECTING if recovering else STATE_CONNECTING)
@@ -1784,7 +1794,9 @@ class MainWindow(QMainWindow):
         self._log(f"connecting to {server.name} ({server.label})")
 
         self._start_task(
-            lambda: self.client.connect(server.link, socks, http, use_proxy),
+            lambda: self.client.connect(
+                server.link, socks, http, use_proxy, tun=use_tun
+            ),
             lambda latency: self._connect_done(seq, server, int(latency)),
             lambda exc: self._connect_error(seq, exc),
         )
@@ -1832,6 +1844,9 @@ class MainWindow(QMainWindow):
             self._mr_notice(t(self.lang, "mr_network_recovered", name=server.name))
         self._render_state()
         self._set_hint(t(self.lang, "data_flow_ok"))
+        if self._tun_fallback:
+            self._tun_fallback = False
+            self._set_hint(t(self.lang, "tun_admin_warning"))
         self._refresh_metrics()
         self._start_monitor()
         self._speed_start()
@@ -2261,7 +2276,11 @@ class MainWindow(QMainWindow):
     def _update_proxy_chip(self) -> None:
         if not hasattr(self, "proxy_chip"):
             return
-        if self.state == STATE_CONNECTED and self.store.get_setting("use_system_proxy", True):
+        tun_active = bool(getattr(self.client, "tun_active", False))
+        if self.state == STATE_CONNECTED and tun_active:
+            self.proxy_chip.setText(t(self.lang, "tun_on"))
+            self.proxy_chip.setObjectName("chipOk")
+        elif self.state == STATE_CONNECTED and self.store.get_setting("use_system_proxy", True):
             port = self.client.http_port
             self.proxy_chip.setText(t(self.lang, "proxy_on", port=port))
             self.proxy_chip.setObjectName("chipOk")

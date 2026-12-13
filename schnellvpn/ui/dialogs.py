@@ -273,6 +273,10 @@ class SettingsDialog(BaseDialog):
 
         self.system_proxy = QCheckBox(self.tr_("use_system_proxy"))
         self.system_proxy.setChecked(bool(settings.get("use_system_proxy", True)))
+        self.use_tun = QCheckBox(self.tr_("use_tun"))
+        self.use_tun.setChecked(bool(settings.get("use_tun", False)))
+        self.use_tun.setToolTip(self.tr_("use_tun_hint"))
+        self.use_tun.toggled.connect(self._sync_proxy_enable)
         self.tray = QCheckBox(self.tr_("minimize_to_tray"))
         self.tray.setChecked(bool(settings.get("minimize_to_tray", True)))
         self.smart_connect = QCheckBox(self.tr_("smart_connect"))
@@ -287,11 +291,13 @@ class SettingsDialog(BaseDialog):
         form.addRow(self.tr_("socks_port"), self.socks)
         form.addRow(self.tr_("http_port"), self.http)
         form.addRow("", self.system_proxy)
+        form.addRow("", self.use_tun)
         form.addRow("", self.tray)
         form.addRow("", self.smart_connect)
         form.addRow("", self.always_on)
         form.addRow("", self.mr_network)
         layout.addLayout(form)
+        self._sync_proxy_enable()
 
         binary = find_binary()
         engine_caption = QLabel(f"{self.tr_('engine')}:")
@@ -382,6 +388,10 @@ class SettingsDialog(BaseDialog):
         layout.addStretch(1)
         return page
 
+    def _sync_proxy_enable(self, _checked: bool = False) -> None:
+        """TUN tunnels the whole system, so the WinINET proxy is redundant."""
+        self.system_proxy.setEnabled(not self.use_tun.isChecked())
+
     def values(self) -> dict:
         def port(edit: QLineEdit, fallback: int) -> int:
             text = edit.text().strip()
@@ -393,6 +403,7 @@ class SettingsDialog(BaseDialog):
             "socks_port": port(self.socks, int(self.settings.get("socks_port", 10808))),
             "http_port": port(self.http, int(self.settings.get("http_port", 10809))),
             "use_system_proxy": self.system_proxy.isChecked(),
+            "use_tun": self.use_tun.isChecked(),
             "minimize_to_tray": self.tray.isChecked(),
             "smart_connect": self.smart_connect.isChecked(),
             "always_on": self.always_on.isChecked(),

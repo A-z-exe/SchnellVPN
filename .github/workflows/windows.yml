@@ -93,14 +93,14 @@ jobs:
           python -c "import struct, sys; assert struct.calcsize('P') == 4; print(sys.version)"
           python -m pip install -r requirements-win7.txt
 
-      - name: Fetch Xray 1.8.3 (Windows x86)
+      - name: Fetch the latest Xray win7-32 core
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path vendor/xray-win7 | Out-Null
           Invoke-WebRequest `
-            -Uri "https://github.com/XTLS/Xray-core/releases/download/v1.8.3/Xray-windows-32.zip" `
-            -OutFile "$env:TEMP/Xray-windows-32.zip"
-          Expand-Archive -Path "$env:TEMP/Xray-windows-32.zip" -DestinationPath vendor/xray-win7 -Force
+            -Uri "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-win7-32.zip" `
+            -OutFile "$env:TEMP/Xray-win7-32.zip"
+          Expand-Archive -Path "$env:TEMP/Xray-win7-32.zip" -DestinationPath vendor/xray-win7 -Force
 
       - name: Build the Windows 7 executable
         run: |
