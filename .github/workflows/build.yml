@@ -154,6 +154,18 @@ jobs:
           done
           cat SHA256SUMS-Android.txt
 
+      # Fails the release if an APK was built from a mismatched versionName
+      # (the v1.7.18 incident: assets named 1.7.18 that still reported 1.7.15).
+      - name: Verify every APK reports the tag version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          for APK in SchnellVPN-${V}-*.apk; do
+            [ -e "$APK" ] || { echo "::error::expected renamed APK $APK"; exit 1; }
+            python "tools/check_apk_manifest_version.py" "$APK" "$V" \
+              || { echo "::error::$APK does not report version $V"; exit 1; }
+          done
+
       # This job creates the joint release; the Windows and Linux jobs wait for it
       # and upload their assets into the same release.
       - name: Create the joint release
