@@ -84,8 +84,9 @@ def test_cancelled_download_reports_update_cancelled(qt_app, tmp_path, monkeypat
         qt_app, lambda: window._update_dialog is None and window._cancel_update is False
     )
     assert "Update cancelled" in window.hint_label.text()
-    # The Update button is usable again, so a retry can resume the .part.
-    assert window.update_button.isEnabled()
+    # The Update action in the kebab menu is usable again, so a retry can resume
+    # the .part.
+    assert window.update_action.isEnabled()
     window.close()
 
 
@@ -110,7 +111,7 @@ def test_download_progress_reaches_the_dialog(qt_app, tmp_path, monkeypatch):
     assert pump(qt_app, lambda: dialog._bar.value() == 100)
     assert pump(qt_app, lambda: window._update_dialog is None)
     assert "verified" in window.hint_label.text()  # update_ready
-    assert window.update_button.isEnabled()
+    assert window.update_action.isEnabled()
     assert not window._installing
     window.close()
 

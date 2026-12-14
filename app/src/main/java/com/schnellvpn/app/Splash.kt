@@ -59,7 +59,7 @@ fun SplashScreen(colors: AppColors) {
             rotate(degrees = ring, pivot = center) {
                 drawArc(
                     brush = Brush.sweepGradient(
-                        listOf(Color.Transparent, colors.teal, Color.Transparent)
+                        listOf(Color.Transparent, colors.accent, Color.Transparent)
                     ),
                     startAngle = 0f,
                     sweepAngle = 300f,

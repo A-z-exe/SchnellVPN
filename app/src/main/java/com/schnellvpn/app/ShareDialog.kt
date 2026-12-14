@@ -85,7 +85,7 @@ fun ShareDialog(colors: AppColors, title: String, text: String, onDismiss: () ->
                     modifier = Modifier.size(220.dp).clip(RoundedCornerShape(12.dp))
                 )
             } else {
-                Text("ساخت QR ممکن نشد", color = colors.coral, fontSize = 12.sp)
+                Text("ساخت QR ممکن نشد", color = colors.danger, fontSize = 12.sp)
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

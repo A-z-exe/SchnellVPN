@@ -316,6 +316,24 @@ private val TRANSLATIONS: Map<String, List<String>> = mapOf(
         "Bitte einen gültigen Link eingeben",
         "유효한 링크를 입력하세요",
         "有効なリンクを入力してください"
+    ),
+    "بروزرسانی این پروفایل" to listOf(
+        "Refresh this profile",
+        "Dieses Profil aktualisieren",
+        "이 프로필 새로고침",
+        "このプロファイルを更新"
+    ),
+    "بستن سرورهای این پروفایل" to listOf(
+        "Close servers of this profile",
+        "Server dieses Profils schließen",
+        "이 프로필의 서버 닫기",
+        "このプロファイルのサーバーを閉じる"
+    ),
+    "باز کردن سرورهای این پروفایل" to listOf(
+        "Open servers of this profile",
+        "Server dieses Profils öffnen",
+        "이 프로필의 서버 열기",
+        "このプロファイルのサーバーを開く"
     )
 )
 

@@ -62,7 +62,7 @@ fun DebugScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(colors.amber, RoundedCornerShape(14.dp))
+                .background(colors.accent, RoundedCornerShape(14.dp))
                 .clickable {
                     val lastConfig = VpnStatus.lastXrayConfig()
                     val report = DebugCollector.buildReport(context, lastConfig)
@@ -111,7 +111,7 @@ fun DebugScreen(
                 Box(
                     Modifier
                         .weight(1f)
-                        .background(colors.teal, RoundedCornerShape(12.dp))
+                        .background(colors.accent, RoundedCornerShape(12.dp))
                         .clickable {
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -144,7 +144,7 @@ fun DebugScreen(
                 ) {
                     Text(
                         if (copied) "✅ Copied" else "📋 Copy to Clipboard",
-                        color = if (copied) colors.teal else colors.text,
+                        color = if (copied) colors.accent else colors.text,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -202,7 +202,7 @@ fun DebugScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("🐦 Send to Support Bot", color = colors.textDim, fontSize = 13.sp)
-            Text("@SchnellVPN_Support_bot", color = colors.amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("@SchnellVPN_Support_bot", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
     }

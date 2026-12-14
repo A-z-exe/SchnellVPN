@@ -82,10 +82,10 @@ fun HotspotInfoDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("$ip:$port", color = colors.amber, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("$ip:$port", color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "کپی",
-                        color = colors.teal, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { copy("$ip:$port") }.padding(6.dp)
                     )
                 }
@@ -112,7 +112,7 @@ fun HotspotInfoDialog(
 @Composable
 private fun StepText(colors: AppColors, number: String, text: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text("$number) ", color = colors.amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("$number) ", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Text(text, color = colors.text, fontSize = 12.sp)
     }
 }

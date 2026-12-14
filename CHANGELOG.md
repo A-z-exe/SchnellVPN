@@ -1,5 +1,20 @@
 # تغییرات SchnellVPN
 
+## v1.7.20 — 2026-12-15
+
+**بازسازی کامل UI (desktop + Android) با طراحی خوش‌عنوانی «Happ» — یک-teal، کارت‌های-muted، فضای‌سفید-بیشتر:**
+
+- **دسکتاپ:** منوهای ۴ به ۳ کاهش یافته؛ هدر تمیز [FA▾][◐][⚙]; کارت-status+speed adopté شده؛ تولبار ۷→۳ دکمه با-kebab؛ دکمه‌های buy+version به فوتر منتقل شده؛ QSS در `theme.py` (teal `#22D3EE`، radius ۲۰px، دکمه-primary solid)
+- **اندروید:** دکمه‌های emoji→آیکون‌های-vector Material (CreditCard, Settings); حذف کارت‌های Mr. Network و TopApps از Home; StatBoxes دو به یک-row ادغام؛ palatte یکTeal-unified (accent=teal `#22D3EE`, success=green `#34D399`, danger=red `#F87171`); `AppColors`/`DarkColors`/`LightColors` در `MainActivity.kt` بازنویسی‌شده (amber/teal/coral→accent/success/danger)
+- **همگام‌سازی رنگ‌ها:** دسکتاپ `dialogs.py` با `theme.py` همَنگام (لینک‌های blue→teal `#14B8A6`/`#5EEAD4`، سبز-success→`#34D399`)
+- **به‌روزرسانی‌های محلی‌سازی:** ۳ رشتهٔ فارسی/المان/آلمانی/ ژاپن/ کره aggiunto: «بروزرسانی این پروفایل»، «بستن/باز کردن سرورهای این پروفایل»
+
+**نسخه:** همه‌یِ پلتفرم‌ها `1.7.20` (دسکتاپ `__version__` = 1.7.20؛ اندروید `versionName` = 1.7.20، `versionCode` = 43).
+
+**به‌روزرسانی:** نسخه‌ی ۱.۷.۲۰ را از «به‌روزرسانی» داخلِ برنامه یا ازِ صفحه‌ی ریلیزِ گیت‌هاب بگیرید.
+
+---
+
 ## v1.7.19 — 2026-12-14
 
 **هم‌شدنِ شماره‌ی نسخه درِ همه‌یِ پلتفرم‌ها (اندروید هم حالا همانِ عددِ دسکتاپ را نشان می‌دهد):**

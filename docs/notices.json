@@ -2,6 +2,23 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-7-20-2026",
+      "level": "info",
+      "platforms": ["windows", "linux", "android"],
+      "min_version": "1.7.8",
+      "max_version": "1.7.19",
+      "update": true,
+      "title": {
+        "fa": "به\u200cروزرسانی به نسخهٔ ۱.۷.۲۰",
+        "en": "Update to version 1.7.20",
+        "de": "Update auf Version 1.7.20"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۷.۲۰ UIِ دسکتاپ وِ اندروید را با طراحی خوش‌عنوانی «Happ» بازسازی می‌کند: یک-teal، کارت‌های-muted، فضای‌سفید-بیشتر. درِ دسکتاپ منوهای ۴ به ۳ کاهش یافته، هدر تمیز، کارت-status+speed ادغام شده، تولبار ۷→۳ دکمه با-kebab. درِ اندروید دکمه‌های emoji به‌ آیکون‌های-vector Material تغییر کردند، کارت‌های Mr. Network و TopApps از Home حذف شدند، StatBoxes دو به یک-row ادغام شدند، palatte یکTeal-unified شد. دسکتاپ dialogs.py هم همگام با theme.py شد (لینک‌های blue→teal، سبز-success→#34D399).",
+        "en": "Version 1.7.20 rebuilds desktop and Android UI with the Happ-inspired design: single teal, muted cards, more whitespace. Desktop: 4 menus → 3, clean header, merged status+speed card, toolbar 7→3 buttons with kebab. Android: emoji buttons → Material vector icons, Mr. Network and TopApps cards removed from Home, StatBoxes merged into one row, unified teal palette. Desktop dialogs.py aligned with theme.py (blue links → teal, success green → #34D399)."
+      }
+    },
+    {
       "id": "update-to-1-7-18-2026",
       "level": "info",
       "platforms": ["windows", "linux"],

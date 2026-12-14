@@ -66,7 +66,6 @@ from .theme import (
     WARN,
     app_icon,
     connected_icon,
-    download_icon,
     gear_icon,
     stylesheet,
 )
@@ -233,12 +232,11 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
 
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(20, 18, 20, 16)
-        outer.setSpacing(12)
+        outer.setContentsMargins(24, 20, 24, 16)
+        outer.setSpacing(14)
 
         outer.addLayout(self._build_header())
-        outer.addWidget(self._build_status_card())
-        outer.addWidget(self._build_speed_card())
+        outer.addWidget(self._build_connection_card())
         outer.addLayout(self._build_toolbar())
 
         self.section_label = QLabel()
@@ -285,36 +283,24 @@ class MainWindow(QMainWindow):
 
     def _build_header(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.setSpacing(12)
+        row.setSpacing(16)
 
         logo = QLabel()
-        logo.setPixmap(app_icon().pixmap(46, 46))
-        logo.setFixedSize(46, 46)
+        logo.setPixmap(app_icon().pixmap(48, 48))
+        logo.setFixedSize(48, 48)
         self.logo_label = logo
         row.addWidget(logo)
 
         titles = QVBoxLayout()
-        titles.setSpacing(0)
-        title_row = QHBoxLayout()
-        title_row.setSpacing(6)
+        titles.setSpacing(2)
         self.title_label = QLabel("SchnellVPN")
         self.title_label.setObjectName("title")
-        self.version_label = QLabel(f"v{__version__}")
-        self.version_label.setObjectName("version")
-        title_row.addWidget(self.title_label, 0, Qt.AlignBottom)
-        title_row.addWidget(self.version_label, 0, Qt.AlignBottom)
-        title_row.addStretch(1)
-        titles.addLayout(title_row)
+        titles.addWidget(self.title_label)
         self.subtitle_label = QLabel()
         self.subtitle_label.setObjectName("subtitle")
         titles.addWidget(self.subtitle_label)
         row.addLayout(titles)
         row.addStretch(1)
-
-        self.profile_combo = QComboBox()
-        self.profile_combo.setMinimumWidth(180)
-        self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
-        row.addWidget(self.profile_combo)
 
         self.lang_button = QToolButton()
         self.lang_button.setText(LANG_NAMES.get(self.lang, "FA").upper())
@@ -330,11 +316,6 @@ class MainWindow(QMainWindow):
         self.theme_button.clicked.connect(self._toggle_theme)
         row.addWidget(self.theme_button)
 
-        self.update_button = QToolButton()
-        self.update_button.setIconSize(QSize(18, 18))
-        self.update_button.clicked.connect(self._check_update)
-        row.addWidget(self.update_button)
-
         self.settings_button = QToolButton()
         self.settings_button.setIconSize(QSize(18, 18))
         self.settings_button.clicked.connect(self._open_settings)
@@ -342,78 +323,77 @@ class MainWindow(QMainWindow):
         self._refresh_header_icons()
         return row
 
-    def _build_status_card(self) -> QFrame:
+    def _build_connection_card(self) -> QFrame:
+        """Merged status + speed card (Happ-style single hero card)."""
         card = QFrame()
         card.setObjectName("card")
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 14, 18, 14)
-        layout.setSpacing(8)
+        layout.setContentsMargins(20, 16, 20, 14)
+        layout.setSpacing(12)
 
-        row = QHBoxLayout()
-        row.setSpacing(8)
+        # --- Row 1: status + chips ---
+        row1 = QHBoxLayout()
+        row1.setSpacing(10)
         self.status_dot = QLabel("\u25cf")
         self.status_dot.setStyleSheet(f"color: {ACCENT}; font-size: 13px;")
         self.status_label = QLabel()
         self.status_label.setObjectName("status")
-        row.addWidget(self.status_dot)
-        row.addWidget(self.status_label)
+        row1.addWidget(self.status_dot)
+        row1.addWidget(self.status_label)
         self.delay_chip = QLabel()
         self.delay_chip.setObjectName("chip")
         self.uptime_chip = QLabel()
         self.uptime_chip.setObjectName("chip")
-        row.addWidget(self.delay_chip)
-        row.addWidget(self.uptime_chip)
-        row.addStretch(1)
+        row1.addWidget(self.delay_chip)
+        row1.addWidget(self.uptime_chip)
+        row1.addStretch(1)
+        layout.addLayout(row1)
 
+        # --- Row 2: full-width primary connect button ---
         self.connect_button = QPushButton()
         self.connect_button.setObjectName("primary")
-        self.connect_button.setFixedWidth(200)
-        self.connect_button.setMinimumHeight(42)
+        self.connect_button.setMinimumHeight(46)
         self.connect_button.clicked.connect(self._connect_clicked)
-        row.addWidget(self.connect_button)
-        layout.addLayout(row)
+        layout.addWidget(self.connect_button)
 
-        self.hint_label = QLabel()
-        self.hint_label.setObjectName("hint")
-        self.hint_label.setWordWrap(True)
-        layout.addWidget(self.hint_label)
-        return card
-
-    def _build_speed_card(self) -> QFrame:
-        card = QFrame()
-        card.setObjectName("card")
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 12, 16, 10)
-        layout.setSpacing(4)
-
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        self.speed_title = QLabel()
-        self.speed_title.setObjectName("subtitle")
+        # --- Row 3: speed chips + sparkline ---
+        row3 = QHBoxLayout()
+        row3.setSpacing(8)
         self.speed_down_label = QLabel("\u2014")
         self.speed_down_label.setObjectName("chip")
         self.speed_up_label = QLabel("\u2014")
         self.speed_up_label.setObjectName("chip")
-        top.addWidget(self.speed_title)
-        top.addStretch(1)
-        top.addWidget(self.speed_down_label)
-        top.addWidget(self.speed_up_label)
-        layout.addLayout(top)
+        row3.addWidget(self.speed_down_label)
+        row3.addWidget(self.speed_up_label)
+        row3.addStretch(1)
 
         self.speed_chart = SpeedChart()
         self.speed_chart.set_theme(self.store.get_setting("theme", "dark"))
         self.speed_chart.setVisible(False)
-        layout.addWidget(self.speed_chart)
+        self.speed_chart.setFixedWidth(160)
+        row3.addWidget(self.speed_chart)
+        layout.addLayout(row3)
 
-        self.speed_idle_label = QLabel()
-        self.speed_idle_label.setObjectName("hint")
-        self.speed_idle_label.setWordWrap(True)
-        layout.addWidget(self.speed_idle_label)
+        # --- Row 4: hint (idle text / messages) ---
+        self.hint_label = QLabel()
+        self.hint_label.setObjectName("hint")
+        self.hint_label.setWordWrap(True)
+        layout.addWidget(self.hint_label)
+
         return card
 
     def _build_toolbar(self) -> QHBoxLayout:
+        """Minimal toolbar: profile combo | add ▾ | refresh | ⋯ (kebab)."""
         row = QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(10)
+
+        # Profile combo (moved from header)
+        self.profile_combo = QComboBox()
+        self.profile_combo.setMinimumWidth(160)
+        self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
+        row.addWidget(self.profile_combo)
+
+        # Add subscription ▾
         self.add_sub_button = QToolButton()
         self.add_sub_button.setPopupMode(QToolButton.InstantPopup)
         self.add_sub_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
@@ -425,29 +405,43 @@ class MainWindow(QMainWindow):
             self._import_servers
         )
         self.add_sub_button.setMenu(sub_menu)
+        row.addWidget(self.add_sub_button)
+
+        # Refresh subscriptions
         self.refresh_button = QPushButton()
         self.refresh_button.clicked.connect(self._refresh_subscriptions)
-        self.ping_button = QPushButton()
-        self.ping_button.clicked.connect(self._ping_all)
-        self.delay_button = QPushButton()
-        self.delay_button.clicked.connect(self._test_delays)
-        self.logs_button = QPushButton()
-        self.logs_button.clicked.connect(self._open_logs)
-        self.share_button = QPushButton()
-        self.share_button.clicked.connect(self._share_profile)
-        self.buy_button = QPushButton()
-        self.buy_button.clicked.connect(self._buy_subscription)
-        for button in (
-            self.add_sub_button,
-            self.refresh_button,
-            self.ping_button,
-            self.delay_button,
-        ):
-            row.addWidget(button)
-        row.addStretch(1)
-        row.addWidget(self.buy_button)
-        row.addWidget(self.share_button)
-        row.addWidget(self.logs_button)
+        row.addWidget(self.refresh_button)
+
+        # Kebab menu: ping, delay, logs, share, check update
+        self.more_button = QToolButton()
+        self.more_button.setText("\u22ef")  # ⋯
+        self.more_button.setPopupMode(QToolButton.InstantPopup)
+        more_menu = QMenu(self.more_button)
+
+        self.ping_action = more_menu.addAction(t(self.lang, "test_ping"))
+        self.ping_action.triggered.connect(self._ping_all)
+
+        self.delay_action = more_menu.addAction(t(self.lang, "test_delay"))
+        self.delay_action.triggered.connect(self._test_delays)
+
+        more_menu.addSeparator()
+
+        self.logs_action = more_menu.addAction(t(self.lang, "logs"))
+        self.logs_action.triggered.connect(self._open_logs)
+
+        self.share_action = more_menu.addAction(t(self.lang, "share"))
+        self.share_action.triggered.connect(self._share_profile)
+
+        more_menu.addSeparator()
+
+        # Update check now lives in the kebab menu as a QAction; the enabled
+        # state is driven from the update flow (see _check_update et al.).
+        self.update_action = more_menu.addAction(t(self.lang, "check_update"))
+        self.update_action.triggered.connect(self._check_update)
+
+        self.more_button.setMenu(more_menu)
+        row.addWidget(self.more_button)
+
         return row
 
     def _share_profile(self) -> None:
@@ -467,16 +461,27 @@ class MainWindow(QMainWindow):
 
     def _build_footer(self) -> QHBoxLayout:
         row = QHBoxLayout()
+        row.setSpacing(8)
         self.network_chip = QLabel()
         self.network_chip.setObjectName("chip")
         row.addWidget(self.network_chip)
         self.proxy_chip = QLabel()
         self.proxy_chip.setObjectName("chip")
         row.addWidget(self.proxy_chip)
-        row.addStretch(1)
         self.engine_chip = QLabel()
         self.engine_chip.setObjectName("chip")
         row.addWidget(self.engine_chip)
+        row.addStretch(1)
+
+        # Buy subscription (moved from toolbar)
+        self.buy_button = QPushButton()
+        self.buy_button.clicked.connect(self._buy_subscription)
+        row.addWidget(self.buy_button)
+
+        # Version (moved from header)
+        self.footer_version = QLabel(f"v{__version__}")
+        self.footer_version.setObjectName("version")
+        row.addWidget(self.footer_version)
         return row
 
     def _build_tray(self) -> None:
@@ -532,18 +537,20 @@ class MainWindow(QMainWindow):
         self.add_sub_button.setText(f"+  {t(self.lang, 'add_subscription')}")
         self.refresh_button.setText(t(self.lang, "refresh_subscription"))
         self.refresh_button.setToolTip(t(self.lang, "refresh_subscription_hint"))
-        self.ping_button.setText(t(self.lang, "test_ping"))
-        self.delay_button.setText(t(self.lang, "test_delay"))
-        self.logs_button.setText(t(self.lang, "logs"))
-        self.share_button.setText(t(self.lang, "share"))
+
+        # Kebab menu actions
+        self.ping_action.setText(t(self.lang, "test_ping"))
+        self.delay_action.setText(t(self.lang, "test_delay"))
+        self.logs_action.setText(t(self.lang, "logs"))
+        self.share_action.setText(t(self.lang, "share"))
+        self.update_action.setText(t(self.lang, "check_update"))
+        self.update_action.setToolTip(f"{t(self.lang, 'check_update')} \u00b7 v{__version__}")
+
         self.buy_button.setText(t(self.lang, "buy"))
         self.settings_button.setToolTip(t(self.lang, "settings"))
         self.theme_button.setToolTip(t(self.lang, "theme"))
-        self.update_button.setToolTip(f"{t(self.lang, 'check_update')} \u00b7 v{__version__}")
-        self.speed_title.setText(t(self.lang, "live_speed").upper())
         self.speed_down_label.setToolTip(t(self.lang, "download"))
         self.speed_up_label.setToolTip(t(self.lang, "upload"))
-        self.speed_idle_label.setText(t(self.lang, "live_speed_idle"))
         if self._last_rates:
             self.speed_down_label.setText(
                 f"{t(self.lang, 'download')}: {speedstats.format_rate(self._last_rates[0])}"
@@ -602,8 +609,6 @@ class MainWindow(QMainWindow):
     def _refresh_header_icons(self) -> None:
         dark = self.store.get_setting("theme", "dark") == "dark"
         color = QColor("#E6EDF3") if dark else QColor("#0F172A")
-        if hasattr(self, "update_button"):
-            self.update_button.setIcon(QIcon(download_icon(18, color)))
         if hasattr(self, "settings_button"):
             self.settings_button.setIcon(QIcon(gear_icon(18, color)))
 
@@ -1394,14 +1399,12 @@ class MainWindow(QMainWindow):
         self._last_rates = None
         self.speed_chart.clear()
         self.speed_chart.setVisible(False)
-        self.speed_idle_label.setVisible(True)
         self.speed_down_label.setText(f"{t(self.lang, 'download')}: \u2014")
         self.speed_up_label.setText(f"{t(self.lang, 'upload')}: \u2014")
 
     def _speed_start(self) -> None:
         self.speed_chart.clear()
         self.speed_chart.setVisible(True)
-        self.speed_idle_label.setVisible(False)
         self._speed_prev = None
         self._speed_prev_at = None
         self._speed_pending = False
@@ -1412,9 +1415,9 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ updates
 
     def _check_update(self) -> None:
-        if not self.update_button.isEnabled():
+        if not self.update_action.isEnabled():
             return
-        self.update_button.setEnabled(False)
+        self.update_action.setEnabled(False)
         self._set_hint(t(self.lang, "checking_update"))
         self._start_task(
             lambda: updater.check(__version__),
@@ -1423,7 +1426,7 @@ class MainWindow(QMainWindow):
         )
 
     def _update_checked(self, info: Optional[updater.UpdateInfo]) -> None:
-        self.update_button.setEnabled(True)
+        self.update_action.setEnabled(True)
         if info is None:
             self._set_hint(t(self.lang, "up_to_date", version=__version__))
             return
@@ -1441,11 +1444,11 @@ class MainWindow(QMainWindow):
             self._download_update(info)
 
     def _update_check_failed(self, exc: Exception) -> None:
-        self.update_button.setEnabled(True)
+        self.update_action.setEnabled(True)
         self._set_hint(f"{t(self.lang, 'update_failed')}: {exc}")
 
     def _download_update(self, info: updater.UpdateInfo) -> None:
-        self.update_button.setEnabled(False)
+        self.update_action.setEnabled(False)
         self._download_percent = -1
         self._cancel_update = False
         self._set_hint(t(self.lang, "downloading_update", version=info.version))
@@ -1494,7 +1497,7 @@ class MainWindow(QMainWindow):
             dialog.set_progress(percent, done, total)
 
     def _update_downloaded(self, path: Path) -> None:
-        self.update_button.setEnabled(True)
+        self.update_action.setEnabled(True)
         self._close_update_dialog()
         if self._installing:
             return
@@ -1511,7 +1514,7 @@ class MainWindow(QMainWindow):
             # again, find the complete .part, and resume from here.
             return
         self._installing = True
-        self.update_button.setEnabled(False)
+        self.update_action.setEnabled(False)
         self._set_hint(t(self.lang, "installing_update"))
         # install() waits for the helper handshake; keep the window responsive.
         self._start_task(
@@ -1526,11 +1529,11 @@ class MainWindow(QMainWindow):
 
     def _install_failed(self, exc: Exception) -> None:
         self._installing = False
-        self.update_button.setEnabled(True)
+        self.update_action.setEnabled(True)
         self._set_hint(f"{t(self.lang, 'install_failed')}: {exc}")
 
     def _update_download_failed(self, exc: Exception) -> None:
-        self.update_button.setEnabled(True)
+        self.update_action.setEnabled(True)
         self._close_update_dialog()
         if isinstance(exc, updater.UpdateCancelled):
             self._cancel_update = False

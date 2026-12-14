@@ -50,8 +50,8 @@ MAX_CONNECTIONS = 500
 
 
 def link_style() -> str:
-    """Mid-blue that keeps readable contrast on both themes."""
-    return 'style="color: #3B82F6;"'
+    """Mid-teal link colour that keeps readable contrast on both themes."""
+    return 'style="color: #14B8A6;"'
 
 
 class BaseDialog(QDialog):
@@ -792,7 +792,7 @@ class BuyDialog(BaseDialog):
         self.pay_url_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.pay_url_label.setLayoutDirection(Qt.LeftToRight)
         self.pay_url_label.setWordWrap(True)
-        self.pay_url_label.setStyleSheet("font-size: 11px; color: #93C5FD; word-break: break-all;")
+        self.pay_url_label.setStyleSheet("font-size: 11px; color: #5EEAD4; word-break: break-all;")
         pay_layout.addWidget(self.pay_url_label)
         pay_row = QHBoxLayout()
         self.open_button = QPushButton(self.tr_("buy_open"))
@@ -809,12 +809,12 @@ class BuyDialog(BaseDialog):
         # -- success panel -----------------------------------------------
         self.success_panel = QWidget()
         s_ok = QLabel(self.tr_("buy_paid"))
-        s_ok.setStyleSheet(f"color: #22C55E; font-size: 14px; font-weight: 600;")
+        s_ok.setStyleSheet("color: #34D399; font-size: 14px; font-weight: 600;")
         self.sub_link_label = QLabel("")
         self.sub_link_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.sub_link_label.setLayoutDirection(Qt.LeftToRight)
         self.sub_link_label.setWordWrap(True)
-        self.sub_link_label.setStyleSheet("color: #93C5FD; font-size: 12px; word-break: break-all;")
+        self.sub_link_label.setStyleSheet("color: #5EEAD4; font-size: 12px; word-break: break-all;")
         s_copy = QPushButton(self.tr_("copy"))
         s_copy.clicked.connect(self._copy_sub_link)
         self.import_button = QPushButton(self.tr_("buy_import"))

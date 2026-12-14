@@ -50,6 +50,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -91,22 +93,36 @@ const val CHECKOUT_URL = "https://a-z-exe.github.io/SchnellVPN/checkout.html"
 const val BOT_URL = "https://t.me/SchnellVPN_Support_bot"
 const val CHANNEL_URL = "https://t.me/SchnellVPN"
 
-// ---------------- رنگ‌ها (همون توکن‌های طراحی HTML قبلی) ----------------
+// ---------------- رنگ‌ها (پالتِ واحد تِیل — همگام با دسکتاپ) ----------------
 data class AppColors(
     val bg: Color, val surface: Color, val surface2: Color, val border: Color,
     val text: Color, val textDim: Color,
-    val amber: Color, val teal: Color, val coral: Color
+    val accent: Color,              // تِیل #22D3EE / #0D9488
+    val success: Color,             // سبز #34D399
+    val danger: Color               // قرمز #F87171
 )
 
 val DarkColors = AppColors(
-    bg = Color(0xFF0A1226), surface = Color(0xFF12203A), surface2 = Color(0xFF172A47),
-    border = Color(0xFF24405F), text = Color(0xFFEDF4F8), textDim = Color(0xFF93A6BF),
-    amber = Color(0xFFF5A623), teal = Color(0xFF22D3BE), coral = Color(0xFFFF6B5E)
+    bg = Color(0xFF0A1226),
+    surface = Color(0xFF12203A),
+    surface2 = Color(0xFF172A47),
+    border = Color(0xFF24405F),
+    text = Color(0xFFEDF4F8),
+    textDim = Color(0xFF93A6BF),
+    accent = Color(0xFF22D3EE),   // تِیل انسی (desktop ACCENT)
+    success = Color(0xFF34D399),
+    danger = Color(0xFFF87171)
 )
 val LightColors = AppColors(
-    bg = Color(0xFFF3F7F9), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFE8F1F3),
-    border = Color(0xFFCFE0E4), text = Color(0xFF0D1B2A), textDim = Color(0xFF55707A),
-    amber = Color(0xFFD9870A), teal = Color(0xFF14A393), coral = Color(0xFFE0473A)
+    bg = Color(0xFFF3F7F9),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFE8F1F3),
+    border = Color(0xFFCFE0E4),
+    text = Color(0xFF0D1B2A),
+    textDim = Color(0xFF55707A),
+    accent = Color(0xFF0D9488),   // تِیل تیره (desktop LIGHT primary)
+    success = Color(0xFF10B981),
+    danger = Color(0xFFEF4444)
 )
 
 enum class Tab { HOME, SERVERS, APPS, SETTINGS }
@@ -662,7 +678,7 @@ class MainActivity : ComponentActivity() {
                                     .padding(bottom = 96.dp, start = 18.dp, end = 18.dp)
                                     .fillMaxWidth()
                                     .background(colors.surface2, RoundedCornerShape(14.dp))
-                                    .border(1.dp, colors.amber, RoundedCornerShape(14.dp))
+                                    .border(1.dp, colors.accent, RoundedCornerShape(14.dp))
                                     .padding(12.dp)
                             ) {
                                 Text(msg, color = colors.text, fontSize = 12.5.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -1485,7 +1501,7 @@ fun LoginScreen(
                 Text("مشکل در پرداخت؟ ", color = colors.textDim, fontSize = 11.sp)
                 Text(
                     "🤖 پشتیبانی تلگرام",
-                    color = colors.teal,
+                    color = colors.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable {
@@ -1500,7 +1516,7 @@ fun LoginScreen(
             Text("کانفیگ نداری؟ ", color = colors.textDim, fontSize = 12.5.sp)
             Text(
                 "از ادمین کانال دریافت کن",
-                color = colors.amber,
+                color = colors.accent,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable {
@@ -1514,7 +1530,7 @@ fun LoginScreen(
             Text("یا مستقیم به ", color = colors.textDim, fontSize = 12.5.sp)
             Text(
                 "@SchnellVPN_Support_bot",
-                color = colors.teal,
+                color = colors.accent,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable {
@@ -1561,17 +1577,17 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         val ctx = LocalContext.current
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("SchnellVPN", color = colors.amber, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("SchnellVPN", color = colors.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2)
                         .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) },
                     contentAlignment = Alignment.Center
-                ) { Text("💳", color = colors.textDim, fontSize = 16.sp) }
+                ) { Icon(Icons.Filled.CreditCard, contentDescription = null, tint = colors.textDim, Modifier.size(20.dp)) }
                 Box(
                     Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2).clickable { onOpenSettings() },
                     contentAlignment = Alignment.Center
-                ) { Text("⚙", color = colors.textDim, fontSize = 16.sp) }
+                ) { Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.textDim, Modifier.size(20.dp)) }
             }
         }
 
@@ -1621,36 +1637,6 @@ fun HomeScreen(
             StatBox(colors, "مدت اتصال", fmtTime(durationSec), Modifier.weight(1f), glass, isDark)
             StatBox(colors, "حجم مصرفی", "${"%.1f".format(dataMB)} MB", Modifier.weight(1f), glass, isDark)
         }
-
-        Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .panel(colors, glass, isDark, RoundedCornerShape(18.dp))
-                .clickable { onOpenSettings() }
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("🧑‍💻", fontSize = 20.sp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("آقای شبکه", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (mrNetwork) "فعال — بهترین سرور را برایت انتخاب می‌کند" else "غیرفعال",
-                    color = if (mrNetwork) colors.teal else colors.textDim,
-                    fontSize = 11.sp
-                )
-            }
-            Text(
-                if (mrNetwork) "✓" else "—",
-                color = if (mrNetwork) colors.teal else colors.textDim,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        TopAppsCard(colors, glass, isDark)
     }
     }
 }
@@ -1706,11 +1692,12 @@ fun ConnectGauge(
     val angle = if (connecting) sweepAngle else settledAngle
 
     val indicatorColor = when {
-        connected && !dataFlowing -> colors.coral
-        !connected -> colors.amber
-        pingMs < 120 -> colors.teal
-        pingMs < 280 -> colors.amber
-        else -> colors.coral
+        connected && dataFlowing -> colors.success
+        connected -> colors.accent
+        !connected -> colors.danger
+        pingMs < 120 -> colors.success
+        pingMs < 280 -> colors.accent
+        else -> colors.danger
     }
 
     val tickColor = if (glass) colors.textDim.copy(alpha = 0.45f) else colors.border
@@ -1817,14 +1804,14 @@ fun ServersScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("کانفیگ‌ها", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            IconAction(colors, Icons.Filled.Bolt, "اتصال هوشمند", tint = colors.amber) { onSmartConnect() }
+            IconAction(colors, Icons.Filled.Bolt, "اتصال هوشمند", tint = colors.accent) { onSmartConnect() }
             IconAction(colors, Icons.Filled.QrCodeScanner, "اسکن QR") { onScanQr() }
             IconAction(colors, Icons.Filled.Add, "افزودن کانفیگ") { onImport() }
             IconAction(
                 colors,
                 Icons.Filled.Refresh,
                 "بروزرسانی اشتراک",
-                tint = if (refreshing) colors.amber else colors.textDim
+                tint = if (refreshing) colors.accent else colors.textDim
             ) { if (!refreshing) onRefresh() }
         }
         Spacer(Modifier.height(4.dp))
@@ -1837,7 +1824,7 @@ fun ServersScreen(
             Spacer(Modifier.weight(1f))
             Text(
                 if (refreshing) "در حال بروزرسانی…" else "تست پینگ همه",
-                color = colors.amber, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                color = colors.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { if (!refreshing) onTestPings() }
             )
         }
@@ -1927,13 +1914,13 @@ fun ProfileGroupHeader(
     ) {
         Box(
             Modifier.width(4.dp).height(26.dp).clip(RoundedCornerShape(2.dp))
-                .background(if (active) colors.amber else colors.border)
+                .background(if (active) colors.accent else colors.border)
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 profile.name + (if (active) "  ✓" else ""),
-                color = if (active) colors.amber else colors.text,
+                color = if (active) colors.accent else colors.text,
                 fontSize = 13.5.sp, fontWeight = FontWeight.Bold
             )
             Text("${profile.servers.size} سرور", color = colors.textDim, fontSize = 10.5.sp)
@@ -1942,9 +1929,9 @@ fun ProfileGroupHeader(
             colors,
             Icons.Filled.Refresh,
             "بروزرسانی این پروفایل",
-            tint = if (refreshing) colors.amber else colors.textDim
+            tint = if (refreshing) colors.accent else colors.textDim
         ) { if (!refreshBusy) onRefresh() }
-        IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.teal) { onShare() }
+        IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.accent) { onShare() }
         IconAction(
             colors,
             if (expanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
@@ -1973,11 +1960,11 @@ fun ServerCard(
     val isLocal = !live && (host == "127.0.0.1" || host.equals("localhost", true) || host == "::1")
     val ping = if (rawPing != null && rawPing > 4000) null else rawPing
     val pingColor = when {
-        isLocal -> colors.teal
-        ping == null -> colors.coral
-        ping < 120 -> colors.teal
-        ping < 250 -> colors.amber
-        else -> colors.coral
+        isLocal -> colors.accent
+        ping == null -> colors.danger
+        ping < 120 -> colors.accent
+        ping < 250 -> colors.accent
+        else -> colors.danger
     }
 
     Row(
@@ -1985,7 +1972,7 @@ fun ServerCard(
             .fillMaxWidth()
             .padding(vertical = 3.dp)
             .panel(colors, glass, isDark, RoundedCornerShape(14.dp), solid = if (selected) colors.surface2 else colors.surface)
-            .then(if (selected) Modifier.border(1.dp, colors.amber, RoundedCornerShape(14.dp)) else Modifier)
+            .then(if (selected) Modifier.border(1.dp, colors.accent, RoundedCornerShape(14.dp)) else Modifier)
             .clickable { onClick() }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2028,16 +2015,16 @@ fun ServerCard(
                 )
             }
         }
-        IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری", tint = colors.teal) { onShare() }
-        IconAction(colors, Icons.Filled.Edit, "ویرایش سرور", tint = colors.amber) { onEdit() }
-        IconAction(colors, Icons.Filled.Delete, "حذف", tint = colors.coral) { onDelete() }
+        IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری", tint = colors.accent) { onShare() }
+        IconAction(colors, Icons.Filled.Edit, "ویرایش سرور", tint = colors.accent) { onEdit() }
+        IconAction(colors, Icons.Filled.Delete, "حذف", tint = colors.danger) { onDelete() }
     }
 }
 
 fun protocolColor(label: String, colors: AppColors): Color = when {
-    label.startsWith("VLESS", true) -> colors.teal
-    label.startsWith("VMess", true) -> colors.amber
-    label.startsWith("Trojan", true) -> colors.coral
+    label.startsWith("VLESS", true) -> colors.accent
+    label.startsWith("VMess", true) -> colors.accent
+    label.startsWith("Trojan", true) -> colors.danger
     label.startsWith("Shadowsocks", true) || label.startsWith("SS", true) -> Color(0xFF7C6CF0)
     else -> colors.textDim
 }
@@ -2082,8 +2069,8 @@ fun ConnectBar(
                     else -> "وصل نیست"
                 },
                 color = when {
-                    connecting -> colors.amber
-                    connected -> colors.teal
+                    connecting -> colors.accent
+                    connected -> colors.accent
                     else -> colors.textDim
                 },
                 fontSize = 12.sp, fontWeight = FontWeight.Bold
@@ -2094,12 +2081,12 @@ fun ConnectBar(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        IconAction(colors, Icons.Filled.Refresh, "پینگ مجدد", tint = colors.teal) { onPing() }
+        IconAction(colors, Icons.Filled.Refresh, "پینگ مجدد", tint = colors.accent) { onPing() }
         Spacer(Modifier.width(4.dp))
         Box(
             Modifier
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (connected || connecting) colors.coral else colors.amber)
+                .background(if (connected || connecting) colors.danger else colors.accent)
                 .clickable { onToggle() }
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
@@ -2172,7 +2159,7 @@ fun SettingsScreen(
                 Text("زبان / Language", color = colors.text, fontSize = 13.5.sp)
                 Text("App language", color = colors.textDim, fontSize = 11.sp)
             }
-            Text(language.nativeName, color = colors.amber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            Text(language.nativeName, color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
         }
         if (showLanguageDialog) {
             LanguageDialog(
@@ -2247,7 +2234,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(4.dp))
         Text(
             "راهنمای کامل اتصال دستگاه‌ها",
-            color = colors.amber, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+            color = colors.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.clickable { onShowHotspotInfo() }.padding(vertical = 6.dp)
         )
 
@@ -2278,7 +2265,7 @@ fun SettingsScreen(
             val err = updateState
             if (err is UpdateUiState.Error) {
                 Spacer(Modifier.height(6.dp))
-                Text(err.message, color = colors.coral, fontSize = 10.5.sp)
+                Text(err.message, color = colors.danger, fontSize = 10.5.sp)
             }
         }
 
@@ -2301,16 +2288,16 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f).clickable { onSwitchProfile(p.id) }) {
                         Text(
                             p.name + (if (p.id == activeProfileId) "  ✓" else ""),
-                            color = if (p.id == activeProfileId) colors.amber else colors.text,
+                            color = if (p.id == activeProfileId) colors.accent else colors.text,
                             fontSize = 13.5.sp, fontWeight = FontWeight.Medium
                         )
                         Spacer(Modifier.height(3.dp))
                         Text("${p.servers.size} سرور", color = colors.textDim, fontSize = 11.sp)
                     }
-                    IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.teal) {
+                    IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.accent) {
                         onShareProfile(p.id)
                     }
-                    IconAction(colors, Icons.Filled.Delete, "حذف پروفایل", tint = colors.coral) {
+                    IconAction(colors, Icons.Filled.Delete, "حذف پروفایل", tint = colors.danger) {
                         onDeleteProfile(p.id)
                     }
                 }
@@ -2333,7 +2320,7 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("ارتباط با پشتیبانی", color = colors.textDim, fontSize = 12.5.sp)
-            Text("t.me/SchnellVPN", color = colors.amber, fontSize = 12.5.sp)
+            Text("t.me/SchnellVPN", color = colors.accent, fontSize = 12.5.sp)
         }
 
         Row(
@@ -2344,7 +2331,7 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("🔧 Diagnostics", color = colors.textDim, fontSize = 12.5.sp)
-            Text("گزارش دیباگ", color = colors.teal, fontSize = 12.5.sp)
+            Text("گزارش دیباگ", color = colors.accent, fontSize = 12.5.sp)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -2372,14 +2359,14 @@ fun SettingRow(colors: AppColors, title: String, subtitle: String, value: Boolea
             Modifier
                 .size(width = 42.dp, height = 24.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (value) colors.amber.copy(alpha = 0.3f) else colors.surface2)
-                .border(1.dp, if (value) colors.amber else colors.border, RoundedCornerShape(14.dp))
+                .background(if (value) colors.accent.copy(alpha = 0.3f) else colors.surface2)
+                .border(1.dp, if (value) colors.accent else colors.border, RoundedCornerShape(14.dp))
                 .clickable { onToggle() },
             contentAlignment = if (value) Alignment.CenterEnd else Alignment.CenterStart
         ) {
             Box(
                 Modifier.padding(2.dp).size(18.dp).clip(CircleShape)
-                    .background(if (value) colors.amber else colors.textDim)
+                    .background(if (value) colors.accent else colors.textDim)
             )
         }
     }
@@ -2419,7 +2406,7 @@ fun PrimaryButton(colors: AppColors, text: String, onClick: () -> Unit, modifier
     Box(
         modifier
             .fillMaxWidth()
-            .background(colors.amber, RoundedCornerShape(14.dp))
+            .background(colors.accent, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center
@@ -2444,11 +2431,11 @@ fun DangerButton(colors: AppColors, text: String, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, colors.coral, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.danger, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 13.dp),
         contentAlignment = Alignment.Center
-    ) { Text(text, color = colors.coral, fontSize = 13.5.sp, fontWeight = FontWeight.Medium) }
+    ) { Text(text, color = colors.danger, fontSize = 13.5.sp, fontWeight = FontWeight.Medium) }
 }
 
 @Composable
@@ -2472,7 +2459,7 @@ fun BottomNav(colors: AppColors, current: Tab, onSelect: (Tab) -> Unit) {
 fun NavItem(colors: AppColors, label: String, active: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        color = if (active) colors.amber else colors.textDim,
+        color = if (active) colors.accent else colors.textDim,
         fontSize = 12.sp,
         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
         modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp)
@@ -2496,13 +2483,13 @@ fun ProfileChips(
             Box(
                 Modifier
                     .background(colors.surface2, RoundedCornerShape(12.dp))
-                    .border(1.dp, if (active) colors.amber else colors.border, RoundedCornerShape(12.dp))
+                    .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(12.dp))
                     .clickable { onSelect(p.id) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
                     "${p.name} (${p.servers.size})",
-                    color = if (active) colors.amber else colors.text,
+                    color = if (active) colors.accent else colors.text,
                     fontSize = 12.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                 )
@@ -2547,12 +2534,12 @@ fun LanguageDialog(
                 ) {
                     Text(
                         lang.nativeName,
-                        color = if (lang == current) colors.amber else colors.text,
+                        color = if (lang == current) colors.accent else colors.text,
                         fontSize = 14.sp,
                         fontWeight = if (lang == current) FontWeight.Bold else FontWeight.Normal
                     )
                     if (lang == current) {
-                        Text("✓", color = colors.amber, fontSize = 14.sp)
+                        Text("✓", color = colors.accent, fontSize = 14.sp)
                     }
                 }
             }
@@ -2666,7 +2653,7 @@ fun NoticeDialog(
                 .clickable(onClick = {})
                 .padding(18.dp)
         ) {
-            val accent = if (notice.level == "critical") colors.coral else colors.amber
+            val accent = if (notice.level == "critical") colors.danger else colors.accent
             Text(notice.title, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Text(notice.message, color = colors.textDim, fontSize = 13.sp, lineHeight = 19.sp)

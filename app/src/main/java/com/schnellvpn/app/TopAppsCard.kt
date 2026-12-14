@@ -124,7 +124,7 @@ fun TopAppsCard(colors: AppColors, glass: Boolean, isDark: Boolean) {
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("اعطای دسترسی", color = colors.amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("اعطای دسترسی", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
             !loaded -> Text("در حال خواندن آمار…", color = colors.textDim, fontSize = 12.sp)
@@ -179,7 +179,7 @@ private fun AppUsageRow(colors: AppColors, item: AppUsageItem, maxBytes: Long) {
                         .fillMaxWidth(fraction)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(2.dp))
-                        .background(colors.teal)
+                        .background(colors.accent)
                 )
             }
         }
@@ -188,7 +188,7 @@ private fun AppUsageRow(colors: AppColors, item: AppUsageItem, maxBytes: Long) {
         Column(horizontalAlignment = Alignment.End) {
             Text(formatBytes(item.totalBytes), color = colors.text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             if (item.bytesPerSec > 0) {
-                Text("${formatBytes(item.bytesPerSec)}/s", color = colors.teal, fontSize = 10.5.sp)
+                Text("${formatBytes(item.bytesPerSec)}/s", color = colors.accent, fontSize = 10.5.sp)
             }
         }
     }

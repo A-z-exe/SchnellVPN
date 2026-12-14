@@ -128,7 +128,7 @@ fun AppsScreen(
                     Text(
                         if (accessibilityEnabled) "سرویس دسترسی فعال است ✓"
                         else "برای این قابلیت، «سرویس دسترسی» باید فعال شود.",
-                        color = if (accessibilityEnabled) colors.teal else colors.coral,
+                        color = if (accessibilityEnabled) colors.accent else colors.danger,
                         fontSize = 12.sp, fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(6.dp))
@@ -143,7 +143,7 @@ fun AppsScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "بررسی مجدد",
-                        color = colors.amber, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { refresh++ }.padding(vertical = 4.dp)
                     )
                 }
@@ -184,17 +184,17 @@ private fun ModeChip(
     Box(
         modifier
             .background(
-                if (active) colors.amber.copy(alpha = 0.25f) else colors.surface2,
+                if (active) colors.accent.copy(alpha = 0.25f) else colors.surface2,
                 RoundedCornerShape(12.dp)
             )
-            .border(1.dp, if (active) colors.amber else colors.border, RoundedCornerShape(12.dp))
+            .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp, horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
-            color = if (active) colors.amber else colors.text,
+            color = if (active) colors.accent else colors.text,
             fontSize = 11.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
             textAlign = TextAlign.Center
@@ -247,8 +247,8 @@ private fun AppRow(
             Modifier
                 .size(24.dp)
                 .clip(RoundedCornerShape(7.dp))
-                .background(if (checked) colors.amber else colors.surface2)
-                .border(1.dp, if (checked) colors.amber else colors.border, RoundedCornerShape(7.dp)),
+                .background(if (checked) colors.accent else colors.surface2)
+                .border(1.dp, if (checked) colors.accent else colors.border, RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (checked) {
