@@ -25,6 +25,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # One software, one number: on a tag, the desktop `__version__` and the
+      # Android `versionName` must both equal the tag. A mismatch (like the
+      # v1.7.18 release shipping an APK that still reported 1.7.15) fails here
+      # before anything is built or published.
+      - name: Version sync check
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          echo "Tag v$V: every platform must report the same number"
+          grep -qE "^__version__ = \"$V\"$" schnellvpn/__init__.py \
+            || { echo "::error::schnellvpn/__init__.py does not report $V"; exit 1; }
+          grep -qE "versionName = \"$V\"" app/build.gradle.kts \
+            || { echo "::error::app/build.gradle.kts versionName does not report $V"; exit 1; }
+          echo "Version sync OK: desktop and Android both report $V"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
