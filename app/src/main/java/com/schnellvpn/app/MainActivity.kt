@@ -1583,11 +1583,11 @@ fun HomeScreen(
                     Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2)
                         .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.CreditCard, contentDescription = null, tint = colors.textDim, Modifier.size(20.dp)) }
+                ) { Icon(Icons.Filled.CreditCard, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(20.dp)) }
                 Box(
                     Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2).clickable { onOpenSettings() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.textDim, Modifier.size(20.dp)) }
+                ) { Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(20.dp)) }
             }
         }
 
