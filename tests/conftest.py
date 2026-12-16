@@ -32,9 +32,10 @@ def pytest_sessionfinish(session, exitstatus):
 
 def pytest_unconfigure(config):
     # CPython 3.10 + PySide6 aborts in AIX/Linux finalization with
-    # "none_dealloc: deallocating None" after every test has passed. Leave the
-    # process before that GC pass; the real exit status is preserved.
-    if os.environ.get("CI") and sys.platform.startswith("linux"):
+    # "none_dealloc: deallocating None" after every test has passed. On Windows
+    # the same Qt teardown can exit with 0xC0000005 after the summary line.
+    # Leave the process before that GC pass; the real exit status is preserved.
+    if (os.environ.get("CI") and sys.platform.startswith("linux")) or sys.platform == "win32":
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(_exit_code)
