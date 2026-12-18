@@ -89,6 +89,91 @@ jobs:
           echo "::error::release $GITHUB_REF_NAME was not created by the Android job"
           exit 1
 
+  msix:
+    # Microsoft Store package (x64) built around the portable exe from `build`.
+    # Identity values come from Partner Center (App identity). Set repository
+    # variables MSIX_IDENTITY_NAME / MSIX_PUBLISHER / MSIX_PUBLISHER_DISPLAY_NAME
+    # to your reserved values; defaults are placeholders for local testing.
+    # Signing: set secrets MSIX_CERT_PFX_BASE64 + MSIX_CERT_PASSWORD to sign
+    # with your own code-signing certificate; otherwise a temporary self-signed
+    # certificate matching the publisher is used (Partner Center re-signs Store
+    # packages, this only makes the package well-formed).
+    runs-on: windows-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: SchnellVPN-windows
+          path: windows/dist
+
+      - name: Build MSIX package
+        shell: pwsh
+        working-directory: windows
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_CERT_PFX_BASE64: ${{ secrets.MSIX_CERT_PFX_BASE64 }}
+          MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            $line = Select-String -Path ..\schnellvpn\__init__.py -Pattern '__version__ = "([^"]+)"' | Select-Object -First 1
+            $version = $line.Matches[0].Groups[1].Value
+          }
+          $identity = if ($env:MSIX_IDENTITY_NAME) { $env:MSIX_IDENTITY_NAME } else { "SchnellVPN" }
+          $publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=A-z-exe" }
+          $publisherName = if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $env:MSIX_PUBLISHER_DISPLAY_NAME } else { "A-z-exe" }
+
+          $certPath = Join-Path $env:RUNNER_TEMP "msix-sign.pfx"
+          $certPassword = $env:MSIX_CERT_PASSWORD
+          if ($env:MSIX_CERT_PFX_BASE64) {
+            [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:MSIX_CERT_PFX_BASE64))
+          }
+          else {
+            Write-Host "No MSIX_CERT_PFX_BASE64 secret: generating a temporary self-signed signing certificate."
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $publisher `
+              -CertStoreLocation "Cert:\CurrentUser\My" -KeyExportPolicy Exportable `
+              -NotAfter (Get-Date).AddYears(1)
+            $certPassword = "schnellvpn-msix"
+            $secure = ConvertTo-SecureString -String $certPassword -Force -AsPlainText
+            Export-PfxCertificate -Cert $cert -FilePath $certPath -Password $secure | Out-Null
+          }
+
+          $out = "dist\SchnellVPN-$version.msix"
+          .\build-msix.ps1 -ExePath "dist\SchnellVPN.exe" -Version $version `
+            -IdentityName $identity -Publisher $publisher -PublisherDisplayName $publisherName `
+            -OutputPath $out -CertPath $certPath -CertPassword $certPassword
+          "$((Get-FileHash $out -Algorithm SHA256).Hash.ToLower())  SchnellVPN-$version.msix" |
+            Out-File -Encoding ascii "dist\SHA256SUMS-Msix.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SchnellVPN-msix
+          path: |
+            windows/dist/SchnellVPN-*.msix
+            windows/dist/SHA256SUMS-Msix.txt
+          if-no-files-found: error
+
+      - name: Attach MSIX to release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 120); do
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+              gh release upload "$GITHUB_REF_NAME" windows/dist/SchnellVPN-*.msix windows/dist/SHA256SUMS-Msix.txt --clobber
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::release $GITHUB_REF_NAME was not created by the Android job"
+          exit 1
+
   build-win7:
     runs-on: windows-latest
     defaults:

@@ -695,13 +695,30 @@ class MainActivity : ComponentActivity() {
 
     // ==================== به‌روزرسانی ====================
     private fun onUpdateClick(scope: kotlinx.coroutines.CoroutineScope) {
+        if (PlayUpdateBridge.isPlay()) {
+            startPlayUpdate(scope)
+            return
+        }
         when (val st = updateState) {
             is UpdateUiState.Available -> downloadAndInstallUpdate(scope, st.info)
             else -> checkForUpdate(scope)
         }
     }
 
+    /** Play build: Play In-App Updates (immediate flow) instead of APK download. */
+    private fun startPlayUpdate(scope: kotlinx.coroutines.CoroutineScope) {
+        PlayUpdateBridge.checkAndStartUpdate(
+            activity = this@MainActivity,
+            onNoUpdate = { showToast(scope, "نسخه‌ی جدیدی موجود نیست") },
+            onFailed = { msg -> showToast(scope, "بررسی به‌روزرسانی در گوگل‌پلی ناموفق بود: $msg") }
+        )
+    }
+
     private fun checkForUpdate(scope: kotlinx.coroutines.CoroutineScope) {
+        if (PlayUpdateBridge.isPlay()) {
+            startPlayUpdate(scope)
+            return
+        }
         if (updateState is UpdateUiState.Checking || updateState is UpdateUiState.Downloading) return
         scope.launch {
             updateState = UpdateUiState.Checking
@@ -713,6 +730,10 @@ class MainActivity : ComponentActivity() {
 
     /** دکمه‌ی «دانلود به‌روزرسانی» در اعلان: بررسی و سپس دانلود/نصب یک‌مرحله‌ای. */
     private fun updateNow(scope: kotlinx.coroutines.CoroutineScope) {
+        if (PlayUpdateBridge.isPlay()) {
+            startPlayUpdate(scope)
+            return
+        }
         scope.launch {
             if (updateState is UpdateUiState.Checking || updateState is UpdateUiState.Downloading) return@launch
             updateState = UpdateUiState.Checking
@@ -1420,6 +1441,7 @@ fun LoginScreen(
     onBuy: () -> Unit
 ) {
     val context = LocalContext.current
+    val playBuild = PlayUpdateBridge.isPlay()
     val appear = remember { Animatable(0f) }
     val infinite = rememberInfiniteTransition()
     val pulse by infinite.animateFloat(
@@ -1493,23 +1515,27 @@ fun LoginScreen(
             }
             Spacer(Modifier.height(12.dp))
             GhostButton(colors, "اسکن QR Code", onClick = onScanQr)
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton(colors, "💳 خرید اشتراک", onClick = onBuy)
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text("مشکل در پرداخت؟ ", color = colors.textDim, fontSize = 11.sp)
-                Text(
-                    "🤖 پشتیبانی تلگرام",
-                    color = colors.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL)))
-                    }
-                )
+            // Store builds hide in-app purchase entry points: selling digital
+            // subscriptions through an external checkout is against store policy.
+            if (!playBuild) {
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton(colors, "💳 خرید اشتراک", onClick = onBuy)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text("مشکل در پرداخت؟ ", color = colors.textDim, fontSize = 11.sp)
+                    Text(
+                        "🤖 پشتیبانی تلگرام",
+                        color = colors.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL)))
+                        }
+                    )
+                }
             }
         }
 
@@ -1572,6 +1598,7 @@ fun HomeScreen(
     onAddLink: () -> Unit = onOpenServers
 ) {
     val ctx = LocalContext.current
+    val playBuild = PlayUpdateBridge.isPlay()
     val activeProfile = profiles.find { it.id == activeProfileId }
     val server = servers.find { it.id == selectedId }
     val dataFlowing = VpnStatus.dataFlowing.value
@@ -1587,8 +1614,10 @@ fun HomeScreen(
                 }
                 Text("SchnellVPN", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    IconAction(colors, Icons.Filled.CreditCard, "خرید اشتراک", tint = colors.textDim) {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL)))
+                    if (!playBuild) {
+                        IconAction(colors, Icons.Filled.CreditCard, "خرید اشتراک", tint = colors.textDim) {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL)))
+                        }
                     }
                     IconAction(colors, Icons.Filled.Add, "افزودن اشتراک یا لینک", tint = colors.text) { onAddLink() }
                 }
@@ -1660,15 +1689,17 @@ fun HomeScreen(
                         )
                     }
                     IconAction(colors, Icons.Filled.Refresh, "مدیریت سرورها", tint = colors.textDim) { onOpenServers() }
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.accent.copy(alpha = 0.18f))
-                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text("خرید", color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    if (!playBuild) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.accent.copy(alpha = 0.18f))
+                                .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text("خرید", color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -2523,11 +2554,16 @@ fun SettingsScreen(
                     Text("به‌روزرسانی برنامه", color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "نسخه فعلی: ${UpdateManager.currentVersion(context)}",
+                        if (PlayUpdateBridge.isPlay())
+                            "نسخه فعلی: ${UpdateManager.currentVersion(context)} · به‌روزرسانی از طریق گوگل‌پلی"
+                        else
+                            "نسخه فعلی: ${UpdateManager.currentVersion(context)}",
                         color = colors.textDim, fontSize = 11.sp
                     )
                     Spacer(Modifier.height(10.dp))
-                    val (label, enabled) = when (val st = updateState) {
+                    val (label, enabled) = if (PlayUpdateBridge.isPlay()) {
+                        "بررسی به‌روزرسانی در گوگل‌پلی" to true
+                    } else when (val st = updateState) {
                         is UpdateUiState.Checking -> "در حال بررسی…" to false
                         is UpdateUiState.Available -> "دانلود و نصب ${st.info.version}" to true
                         is UpdateUiState.Downloading -> "در حال دانلود… ${st.percent}%" to false
@@ -2536,7 +2572,7 @@ fun SettingsScreen(
                     }
                     PrimaryButton(colors, label, onClick = { if (enabled) onUpdateClick() })
                     val err = updateState
-                    if (err is UpdateUiState.Error) {
+                    if (err is UpdateUiState.Error && !PlayUpdateBridge.isPlay()) {
                         Spacer(Modifier.height(6.dp))
                         Text(err.message, color = colors.danger, fontSize = 10.5.sp)
                     }

@@ -2,6 +2,28 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-7-22-2026",
+      "level": "info",
+      "platforms": [
+        "windows",
+        "linux",
+        "android"
+      ],
+      "min_version": "1.7.8",
+      "max_version": "1.7.21",
+      "update": true,
+      "title": {
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۲",
+        "en": "Update to version 1.7.22",
+        "de": "Update auf Version 1.7.22"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۷.۲۲ برنامه را برای انتشار در گوگل‌پلی و مایکروسافت استور آماده می‌کند: بستهٔ AAB مخصوص پلی (با به‌روزرسانی رسمی Play و بدون آپدیتر APK، بدون قابلیت Accessibility و بدون دکمهٔ خرید بیرونی)، بستهٔ MSIX مخصوص استور مایکروسافت (بدون آپدیتر گیت‌هاب و بدون خرید بیرونی) و نسخه‌های گیت‌هاب با همهٔ امکانات قبلی. هیچ قابلیت اتصال یا پروفایلی حذف نشده است.",
+        "en": "Version 1.7.22 prepares the app for Google Play and the Microsoft Store: a Play AAB (Play In-App Updates, no APK self-updater, no Accessibility trigger, no external checkout), a Microsoft Store MSIX (no GitHub updater, no external checkout) and the GitHub builds with every previous feature. No connection or profile feature was removed.",
+        "de": "Version 1.7.22 bereitet die App auf Google Play und den Microsoft Store vor: ein Play-AAB (Play In-App Updates, kein APK-Selbstupdater, kein Accessibility-Trigger, kein externer Checkout), ein Microsoft-Store-MSIX (kein GitHub-Updater, kein externer Checkout) sowie die GitHub-Builds mit allen bisherigen Funktionen. Keine Verbindungs- oder Profilfunktion wurde entfernt."
+      }
+    },
+    {
       "id": "update-to-1-7-21-2026",
       "level": "info",
       "platforms": [

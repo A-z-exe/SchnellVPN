@@ -5,7 +5,7 @@
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Version 1.7.21
+#   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Version 1.7.22
 #   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -SkipAndroid
 #   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -SkipPython
 #
@@ -151,12 +151,14 @@ if (-not $SkipAndroid) {
 
     if ($javaHome -and $sdk) {
         $log = Join-Path $env:TEMP 'verify-gradle.log'
-        & (Join-Path $repo 'gradlew.bat') testDebugUnitTest --console=plain *> $log
+        # Two flavors (github = direct APK, play = Google Play build), both
+        # share the same unit tests; run them for every flavor.
+        & (Join-Path $repo 'gradlew.bat') testGithubDebugUnitTest testPlayDebugUnitTest --console=plain *> $log
         $code = $LASTEXITCODE
         if ($code -ne 0) {
-            Write-Host ("  [fail] gradlew testDebugUnitTest (exit {0})" -f $code) -ForegroundColor Red
+            Write-Host ("  [fail] gradlew testGithubDebugUnitTest testPlayDebugUnitTest (exit {0})" -f $code) -ForegroundColor Red
             Get-Content $log -Tail 40 | ForEach-Object { Write-Host "         $_" }
-            $failures.Add("android: testDebugUnitTest")
+            $failures.Add("android: testGithubDebugUnitTest testPlayDebugUnitTest")
         }
         else {
             $line = Get-Content $log | Select-String -Pattern 'BUILD SUCCESSFUL' | Select-Object -Last 1

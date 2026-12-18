@@ -525,6 +525,10 @@ class MainWindow(QMainWindow):
         self.buy_button.setObjectName("buy")
         self.buy_button.clicked.connect(self._buy_subscription)
         row.addWidget(self.buy_button)
+        # Store builds must not sell subscriptions through the external
+        # checkout (store payments policy); the GitHub exe keeps the button.
+        if updater.is_store_packaged():
+            self.buy_button.hide()
 
         self.footer_version = QLabel(f"v{__version__}")
         self.footer_version.setObjectName("version")
@@ -773,6 +777,9 @@ class MainWindow(QMainWindow):
 
     def _buy_subscription(self) -> None:
         """In-app purchase: pick a plan, pay with crypto, auto-import the sub link."""
+        if updater.is_store_packaged():
+            self._set_hint(t(self.lang, "buy_store_unavailable"))
+            return
         dialog = BuyDialog(
             self.lang,
             default_email=self.store.get_setting("buy_email", ""),
@@ -1516,6 +1523,10 @@ class MainWindow(QMainWindow):
 
     def _check_update(self) -> None:
         if not self.update_action.isEnabled():
+            return
+        if updater.is_store_packaged():
+            # The Microsoft Store delivers updates itself.
+            self._set_hint(t(self.lang, "update_store_managed"))
             return
         self.update_action.setEnabled(False)
         self._set_hint(t(self.lang, "checking_update"))

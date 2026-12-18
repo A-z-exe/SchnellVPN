@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Google Play policy: apps may not install APK updates downloaded from
+         outside Play. The Play build updates through Play In-App Updates. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove" />
+
+    <application>
+        <!-- Play policy restricts the Accessibility API to accessibility
+             purposes; "start VPN when another app opens" is not one of them.
+             The GitHub build keeps this feature. -->
+        <service
+            android:name=".TriggerAccessibilityService"
+            tools:node="remove" />
+        <activity
+            android:name=".AutoConnectActivity"
+            tools:node="remove" />
+    </application>
+</manifest>

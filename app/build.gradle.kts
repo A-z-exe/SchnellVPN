@@ -14,15 +14,35 @@ android {
         targetSdk = 36
         // versionName must always equal the release tag (one number for every
         // platform); the workflows' "Version sync check" step enforces this on tags.
-        versionCode = 44
-        versionName = "1.7.21"
+        versionCode = 45
+        versionName = "1.7.22"
 
         // ABI coverage is defined by `splits.abi` below (one APK per ABI).
         // Do not also set ndk.abiFilters here: recent AGP rejects having both.
         // Android 8–17+: real phones are arm64/armeabi, emulators are x86_64/x86.
     }
 
+    // Two distribution channels from one codebase:
+    //  - github: direct APK releases from GitHub (includes the built-in APK
+    //            updater and the accessibility-based auto-connect trigger).
+    //  - play:   Google Play build (AAB). Play policy forbids self-updating
+    //            APKs and restricts accessibility automation, so those are
+    //            removed in `src/play/AndroidManifest.xml` and the update flow
+    //            uses Play In-App Updates instead.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("github") {
+            dimension = "distribution"
+            buildConfigField("boolean", "DISTRIBUTION_PLAY", "false")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "DISTRIBUTION_PLAY", "true")
+        }
+    }
+
     // One APK per ABI keeps the phone download around 65 MB instead of 170 MB.
+    // AAB (bundlePlayRelease) ignores this and lets Play split by ABI itself.
     splits {
         abi {
             isEnable = true
@@ -68,7 +88,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isReturnDefaultValues = true }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 }
 
@@ -84,6 +107,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // QR scanner (own camera screen, no Google Play services needed)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // Google Play build only: Play In-App Updates (immediate flow) replaces the
+    // GitHub APK self-updater, which Play policy does not allow.
+    "playImplementation"("com.google.android.play:app-update:2.1.0")
 
     testImplementation("junit:junit:4.13.2")
     // real org.json for JVM unit tests (android.jar only contains throwing stubs)

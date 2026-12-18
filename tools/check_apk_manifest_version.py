@@ -63,7 +63,17 @@ def main(argv: list[str]) -> int:
         return 2
     path, expected = argv[1], argv[2]
     with zipfile.ZipFile(path) as zf:
-        manifest = zf.read("AndroidManifest.xml")
+        names = set(zf.namelist())
+        # APK: AndroidManifest.xml at the root.
+        # AAB: base/manifest/AndroidManifest.xml inside the bundle.
+        if "AndroidManifest.xml" in names:
+            manifest_name = "AndroidManifest.xml"
+        elif "base/manifest/AndroidManifest.xml" in names:
+            manifest_name = "base/manifest/AndroidManifest.xml"
+        else:
+            print(f"{path}: no AndroidManifest.xml found (not an APK/AAB?)")
+            return 1
+        manifest = zf.read(manifest_name)
     strings = manifest_strings(manifest)
     joined = " ".join(strings)
     if expected in joined:

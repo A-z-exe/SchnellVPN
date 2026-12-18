@@ -1,0 +1,40 @@
+# SchnellVPN — Google Play listing (Deutsch)
+
+## App-Name
+SchnellVPN
+
+## Kurzbeschreibung (max. 80 Zeichen)
+Schneller, sicherer Open-Source-Xray-VPN-Client mit VLESS Reality, VMess & Trojan.
+
+## Vollständige Beschreibung
+SchnellVPN ist ein kostenloser, quelloffener VPN-Client auf Basis von Xray-core. Unterstützt werden VLESS (Reality, WebSocket, gRPC, XHTTP), VMess, Trojan und Shadowsocks, direkte Konfig-Links und QR-Import.
+
+Funktionen:
+• Echte Verbindungsprüfung — „Verbunden“ erscheint erst nach einer erfolgreichen Anfrage durch den Tunnel
+• Smart Connect — misst alle Server und verbindet den schnellsten, mit automatischem Failover
+• Mr. Network — wählt bei Verbindungsabbruch automatisch den besten Ersatzserver
+• Mehrere unabhängige Profile mit eigenen Servern
+• Split Tunneling — Apps wählen, die das VPN umgehen
+• Hotspot-Freigabe über einen lokalen Proxy (ohne Root)
+• Auto-Verbindung beim Start und Trennen bei Bildschirmsperre
+• Offline-QR-Scan (ohne Google Play Services)
+• Oberfläche auf Persisch, Englisch und Deutsch, dunkles und helles Design
+
+Datenschutz:
+Kein Konto, keine E-Mail, keine Werbung, kein Analytics. Die App sammelt keine Surfhistorie, DNS-Abfragen oder Tunnel-Daten. Jede Installation sendet eine zufällige Installations-ID, Plattform, Version und Sprache an den Hinweis-Server des Projekts; ist er nicht erreichbar, funktioniert die App normal weiter. Vollständige Richtlinie: https://a-z-exe.github.io/SchnellVPN/privacy.html
+
+SchnellVPN ist Open Source unter der MIT-Lizenz. Die Play-Version aktualisiert sich über Google Play und verkauft keine Abos innerhalb der App.
+
+## Neuerungen (1.7.22)
+• Neues Happ-artiges Design mit indigofarbenem Hintergrund, großem rundem Power-Button und abgerundetem Server-Bereich
+• Gruppierte Einstellungskarten mit violetten Schaltern
+• Updates über Google Play
+
+## Kategorie
+Tools
+
+## Kontakt
+E-Mail: amirHosseinzarei.org@gmail.com
+Website: https://a-z-exe.github.io/SchnellVPN/
+Datenschutz: https://a-z-exe.github.io/SchnellVPN/privacy.html
+Quellcode: https://github.com/A-z-exe/SchnellVPN

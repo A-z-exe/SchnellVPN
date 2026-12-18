@@ -376,6 +376,29 @@ def can_self_install() -> bool:
     return sys.platform == "win32" and bool(getattr(sys, "frozen", False))
 
 
+def is_store_packaged() -> bool:
+    """True when running from an MSIX/APPX package (Microsoft Store build).
+
+    Store policy requires updates to come from the Store and forbids selling
+    digital subscriptions through an external checkout inside the app, so the
+    packaged build hides the buy button and never runs the GitHub updater.
+    The portable GitHub exe is not packaged and keeps both features.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        length = ctypes.c_uint32(0)
+        # APPMODEL_ERROR_NO_PACKAGE == 15700 when there is no package identity.
+        rc = ctypes.windll.kernel32.GetCurrentPackageFullName(
+            ctypes.byref(length), None
+        )
+        return rc != 15700
+    except Exception:
+        return False
+
+
 def boot_marker(version: str) -> Path:
     """File the freshly started build touches once Qt is up."""
     return Path(tempfile.gettempdir()) / f"schnellvpn-boot-{version or 'any'}.ok"

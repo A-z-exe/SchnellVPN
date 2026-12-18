@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — SchnellVPN</title>
+  <meta name="description" content="Privacy Policy for SchnellVPN, an open-source Xray-core VPN client for Android, Windows and Linux.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://a-z-exe.github.io/SchnellVPN/privacy.html">
+  <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="icon" href="icon.png" type="image/png">
+  <style>
+    :root { --bg:#070c16; --card:#101a2c; --line:#24365a; --text:#edf3fb; --dim:#9aabc7; --teal:#38d6c4; --violet:#8f8dff; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, sans-serif; background: radial-gradient(1100px 600px at 12% -5%, #1b1b52 0%, var(--bg) 58%); color:var(--text); line-height:1.7; }
+    .wrap { max-width: 900px; margin:0 auto; padding: 34px 20px 64px; }
+    h1 { font-size: 32px; margin: 0 0 4px; }
+    h2 { font-size: 20px; margin: 26px 0 8px; }
+    .muted { color: var(--dim); font-size: 14px; }
+    .card { background: rgba(255,255,255,.04); border:1px solid var(--line); border-radius:18px; padding:20px 22px; margin:16px 0; }
+    ul { margin: 6px 0; padding-left: 22px; }
+    li { margin: 5px 0; }
+    code { background: rgba(255,255,255,.08); padding:2px 6px; border-radius:6px; font-size:13px; direction:ltr; display:inline-block; }
+    a { color: var(--violet); }
+    .rtl { direction: rtl; text-align: right; }
+    .rtl ul { padding-left: 0; padding-right: 22px; }
+    footer { margin-top: 30px; color: var(--dim); font-size: 13px; text-align: center; }
+    @media (max-width:600px){ h1{font-size:26px;} .wrap{padding:22px 14px 44px;} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Privacy Policy — SchnellVPN</h1>
+    <p class="muted">Last updated: 2026-12-19 · <a href="index.html">Back to SchnellVPN</a></p>
+
+    <div class="card rtl" lang="fa" dir="rtl">
+      <h2>سیاست حریم خصوصی — SchnellVPN</h2>
+      <p class="muted">آخرین به‌روزرسانی: ۲۸ آذر ۱۴۰۵ (۲۰۲۶-۱۲-۱۹)</p>
+      <p>SchnellVPN یک کلاینت VPN متن‌باز است. این صفحه توضیح می‌دهد چه اطلاعاتی (اگر وجود دارد) جمع‌آوری می‌شود، چه چیزی به سرور پروژه می‌رود و چه چیزی هرگز جمع‌آوری نمی‌شود.</p>
+
+      <h2>۱. هیچ حساب کاربری و هیچ اطلاعات شخصی</h2>
+      <p>SchnellVPN نیازی به ثبت‌نام، ایمیل، شماره تلفن، نام یا هر شناسایی شخصی ندارد. هیچ پایگاه‌داده‌ای از کاربران در سرور پروژه نگهداری نمی‌شود.</p>
+
+      <h2>۲. کانال اعلان و فرمان (Admin Channel)</h2>
+      <p>هر نصب SchnellVPN یک شناسهٔ تصادفی (<code>install_id</code> به صورت UUID یک‌باره) در حافظهٔ محلی دستگاه ایجاد می‌کند. پس از باز کردن برنامه، یک درخواست <code>POST https://schnellvpn-admin.a-z-exe.workers.dev/v1/hello</code> ارسال می‌شود که فقط شامل این فیلدهاست:</p>
+      <ul>
+        <li><code>install_id</code> — شناسهٔ تصادفی دستگاه (بدون ربط به هویت فرد)</li>
+        <li><code>platform</code> — <code>android</code> / <code>windows</code> / <code>linux</code></li>
+        <li><code>version</code> — نسخهٔ برنامه</li>
+        <li><code>locale</code> — زبان کاربر (مثلاً <code>fa</code> یا <code>en</code>)</li>
+      </ul>
+      <p>سرور (یک Worker روی Cloudflare) کشور کاربر را از هدر <code>CF-IPCountry</code> درخواست محاسبه می‌کند. سرور هیچ لاگ طولانی‌مدتی نگه نمی‌دارد و داده‌ی شخصی را با اشخاص یا سازمان‌های خارجی به اشتراک نمی‌گذارد. پاسخ سرور شامل اعلان‌ها و فرمان‌ها (<code>notice</code>، <code>force_update</code>، <code>disconnect</code>، <code>setting</code>) است و برنامه برای فرمان‌های دریافت‌شده پاسخ <code>/v1/ack</code> می‌فرستد. اگر این سرور در دسترس نباشد، برنامه بدون هیچ تغییری در حالت عادی کار می‌کند.</p>
+
+      <h2>۳. چه چیزی هرگز جمع‌آوری نمی‌شود</h2>
+      <ul>
+        <li>تاریخچهٔ وب، DNS یا ترافیک اینترنتی</li>
+        <li>محتوای بسته‌های عبور از تونل VPN</li>
+        <li>لیست برنامه‌های نصب‌شده (لیست فقط روی دستگاه برای Split Tunneling استفاده می‌شود و ارسال نمی‌شود)</li>
+        <li>موقعیت جغرافیایی دقیق (GPS)</li>
+        <li>پسورد، توکن یا محتوای لینک‌های اشتراک (فقط در حافظهٔ محلی دستگاه)</li>
+      </ul>
+
+      <h2>۴. به‌روزرسانی‌ها</h2>
+      <ul>
+        <li><strong>نسخهٔ گیت‌هاب (اندروید APK / ویندوز پرتابل):</strong> برنامه از GitHub Releases به‌روزرسانی را بررسی می‌کند و پیش از نصب، SHA-256 فایل را با مقدار منتشرشده مقایسه می‌کند.</li>
+        <li><strong>نسخهٔ گوگل‌پلی:</strong> به‌روزرسانی‌ها منحصراً از طریق خود گوگل‌پلی و Play In-App Updates انجام می‌شود؛ برنامه هیچ APK دانلود یا نصب نمی‌کند.</li>
+        <li><strong>نسخهٔ مایکروسافت استور (MSIX):</strong> به‌روزرسانی‌ها از طریق مایکروسافت استور انجام می‌شود و آپدیتر داخلی گیت‌هاب غیرفعال است.</li>
+      </ul>
+
+      <h2>۵. هات‌اسپات و پروکسی محلی</h2>
+      <p>در حالت اشتراک‌گذاری اتصال روی هات‌اسپات، یک پروکسی HTTP محلی روی پورت <code>10809</code> اجرا می‌شود که فقط در شبکهٔ محلی شما در دسترس است. هیچ ترافیکی به سرور پروژه نمی‌رود.</p>
+
+      <h2>۶. خرید اشتراک</h2>
+      <p>در نسخه‌های گیت‌هاب، دکمهٔ خرید اشتراک کاربر را به صفحهٔ پرداخت وب پروژه هدایت می‌کند و اطلاعات پرداخت مستقیماً توسط درگاه/سرویس پرداخت پردازش می‌شود و در برنامه ذخیره نمی‌شود. در نسخه‌های گوگل‌پلی و مایکروسافت استور این دکمه‌ها وجود ندارند.</p>
+
+      <h2>۷. نگهداری داده</h2>
+      <p>سرور اعلان هیچ داده‌ی طولانی‌مدتی از کاربران نگهداری نمی‌کند. <code>install_id</code> فقط در دستگاه کاربر می‌ماند.</p>
+
+      <h2>۸. تماس</h2>
+      <p>برای گزارش باگ یا سؤال دربارهٔ حریم خصوصی: <a href="mailto:amirHosseinzarei.org@gmail.com">amirHosseinzarei.org@gmail.com</a></p>
+    </div>
+
+    <div class="card" lang="en" dir="ltr">
+      <h2>Privacy Policy — SchnellVPN (English)</h2>
+      <p>SchnellVPN is an open-source VPN client. This page explains what data (if any) is collected, what is sent to project servers, and what is never collected.</p>
+
+      <h2>1. No accounts, no personal data</h2>
+      <p>SchnellVPN requires no sign-up, email, phone number, name or any personal identifier, and keeps no user database on the project server.</p>
+
+      <h2>2. Admin channel (notices and commands)</h2>
+      <p>Each installation creates a random UUID (<code>install_id</code>) stored locally. On launch the app sends <code>POST https://schnellvpn-admin.a-z-exe.workers.dev/v1/hello</code> with only:</p>
+      <ul>
+        <li><code>install_id</code> — random per-install identifier (not tied to a person)</li>
+        <li><code>platform</code> — <code>android</code> / <code>windows</code> / <code>linux</code></li>
+        <li><code>version</code> — app version</li>
+        <li><code>locale</code> — UI language (e.g. <code>fa</code>, <code>en</code>)</li>
+      </ul>
+      <p>The Cloudflare Worker derives the country from the <code>CF-IPCountry</code> request header. No long-term logs are kept and no personal data is shared with third parties. Responses contain public notices and commands (<code>notice</code>, <code>force_update</code>, <code>disconnect</code>, <code>setting</code>); the app acknowledges received commands via <code>/v1/ack</code>. If the server is unreachable the app keeps working normally (fail-open).</p>
+
+      <h2>3. What is never collected</h2>
+      <ul>
+        <li>Browsing history, DNS queries or internet traffic</li>
+        <li>Contents of packets passing through the VPN tunnel</li>
+        <li>Installed-app lists (used on-device only for split tunneling; never uploaded)</li>
+        <li>Precise location (GPS)</li>
+        <li>Passwords, tokens or subscription link contents (stored only locally on the device)</li>
+      </ul>
+
+      <h2>4. Updates</h2>
+      <ul>
+        <li><strong>GitHub builds (Android APK / portable Windows exe):</strong> the app checks GitHub Releases and verifies the downloaded file's SHA-256 against the published checksum before installing.</li>
+        <li><strong>Google Play build:</strong> updates are delivered only by Google Play through Play In-App Updates; the app never downloads or installs an APK.</li>
+        <li><strong>Microsoft Store build (MSIX):</strong> updates are delivered by the Microsoft Store; the built-in GitHub updater is disabled.</li>
+      </ul>
+
+      <h2>5. Hotspot sharing</h2>
+      <p>Hotspot sharing runs a local HTTP proxy on port <code>10809</code> reachable only on your local network. No traffic goes to the project server.</p>
+
+      <h2>6. Purchases</h2>
+      <p>In GitHub builds the “Buy subscription” button opens the project's web checkout; payment details are handled by the payment provider and are not stored in the app. Google Play and Microsoft Store builds do not include these buttons.</p>
+
+      <h2>7. Data retention</h2>
+      <p>The notice server retains no long-term user data. <code>install_id</code> stays on the user's device.</p>
+
+      <h2>8. Contact</h2>
+      <p>For bug reports or privacy questions: <a href="mailto:amirHosseinzarei.org@gmail.com">amirHosseinzarei.org@gmail.com</a></p>
+    </div>
+
+    <footer>
+      SchnellVPN · MIT License · <a href="https://github.com/A-z-exe/SchnellVPN">GitHub repository</a> · <a href="https://github.com/A-z-exe/SchnellVPN/blob/main/PRIVACY.md">PRIVACY.md</a>
+    </footer>
+  </div>
+</body>
+</html>

@@ -64,13 +64,14 @@ fun AppsScreen(
     onOpenAccessibilitySettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val playBuild = PlayUpdateBridge.isPlay()
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var mode by remember { mutableStateOf(0) } // 0 = exclude, 1 = trigger
     var refresh by remember { mutableStateOf(0) }
 
     val accessibilityEnabled = remember(refresh, mode) {
-        NetworkUtils.isAccessibilityEnabled(context)
+        if (playBuild) false else NetworkUtils.isAccessibilityEnabled(context)
     }
 
     LaunchedEffect(Unit) {
@@ -103,7 +104,12 @@ fun AppsScreen(
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ModeChip(colors, "خارج از VPN", mode == 0, Modifier.weight(1f)) { mode = 0 }
-                ModeChip(colors, "باز شدن اپ → روشن شدن VPN", mode == 1, Modifier.weight(1f)) { mode = 1 }
+                // The Play build removes the accessibility-based auto-connect
+                // trigger (Play restricts the Accessibility API); split
+                // tunneling stays available.
+                if (!playBuild) {
+                    ModeChip(colors, "باز شدن اپ → روشن شدن VPN", mode == 1, Modifier.weight(1f)) { mode = 1 }
+                }
             }
             Spacer(Modifier.height(10.dp))
 
@@ -116,7 +122,7 @@ fun AppsScreen(
                 color = colors.textDim, fontSize = 11.5.sp
             )
 
-            if (mode == 1) {
+            if (mode == 1 && !playBuild) {
                 Spacer(Modifier.height(10.dp))
                 Column(
                     Modifier
@@ -162,7 +168,7 @@ fun AppsScreen(
                             app = app,
                             checked = activeSet.contains(app.packageName),
                             onToggle = {
-                                if (mode == 0) onToggleExcluded(app.packageName)
+                                if (mode == 0 || playBuild) onToggleExcluded(app.packageName)
                                 else onToggleTrigger(app.packageName)
                             }
                         )

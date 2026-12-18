@@ -6,14 +6,14 @@
 ![Windows](https://img.shields.io/badge/platform-Windows-blue)
 ![Linux](https://img.shields.io/badge/platform-Linux-yellow)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF)
-![Version](https://img.shields.io/badge/version-1.7.21-blue)
+![Version](https://img.shields.io/badge/version-1.7.22-blue)
 
 **SchnellVPN** is a VPN client built on **Xray-core**, shipped for three platforms that share the
 same engine, link formats and honesty checks (no "connected" before data really flows):
 
 | | 🤖 **Android** (stable) | 🪟 **Windows** | 🐧 **Linux** |
 | --- | --- | --- | --- |
-| Version | **1.7.21** | **1.7.21** | **1.7.21** |
+| Version | **1.7.22** | **1.7.22** | **1.7.22** |
 | Built with | Kotlin + Jetpack Compose | Python + PySide6 | Python + PySide6 |
 | Engine | AndroidLibXrayLite | Xray-core 26.x (`xray.exe`, bundled) | Xray-core (bundled) |
 | Tunnel | TUN (VpnService) + hev-socks5-tunnel | SOCKS/HTTP + WinINET system proxy | SOCKS/HTTP + GNOME (GSettings) proxy |
@@ -138,8 +138,21 @@ APK از بخش **Artifacts** همان run یا از **Releases** قابل دا�
 git clone https://github.com/A-z-exe/SchnellVPN.git
 cd SchnellVPN
 # libv2ray.aar را در app/libs/ و hev-socks5-tunnel را در app/src/main/jni/ بگذار (مثل workflow)
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest assembleGithubDebug
 ```
+
+### نسخه‌های فروشگاه (گوگل‌پلی و مایکروسافت استور)
+
+پروژه دو فلیور اندروید دارد:
+
+- **`github`** — همان APKهای مستقیم گیت‌هاب با آپدیتر درون‌برنامه‌ای، خرید اشتراک و روشن‌شدن خودکار با باز شدن اپ‌ها:
+  `./gradlew assembleGithubRelease`
+- **`play`** — بستهٔ رسمی **AAB** برای گوگل‌پلی؛ به‌روزرسانی با Play In-App Updates، بدون `REQUEST_INSTALL_PACKAGES`، بدون سرویس Accessibility و بدون دکمهٔ خرید بیرونی:
+  `./gradlew bundlePlayRelease`
+
+برای ویندوز، بستهٔ **MSIX** مایکروسافت استور با `windows/build-msix.ps1` ساخته می‌شود و جاب `msix` در ورک‌فلو ویندوز آن را به ریلیز می‌چسباند. نسخهٔ بسته‌بندی‌شده (Store) آپدیتر گیت‌هاب و دکمهٔ خرید اشتراک را غیرفعال می‌کند؛ نسخهٔ پرتابل `SchnellVPN.exe` دست‌نخورده می‌ماند.
+
+راهنمای کامل ارسال، متن‌های فروشگاه و چک‌لیست‌ها: [`STORE.md`](STORE.md) · متن‌های پلی: [`store/play/`](store/play/) · سیاست حریم خصوصی عمومی: <https://a-z-exe.github.io/SchnellVPN/privacy.html>
 
 ## 🔐 تنظیم سرورها
 
@@ -165,7 +178,8 @@ cd SchnellVPN
 
 ## 📚 مستندات
 
-- [حریم خصوصی / Privacy Policy](PRIVACY.md) — چه داده‌ای (اگر باشد) جمع‌آوری می‌شود، کانال اعلان و فرمان، و سیاست نگهداری داده.
+- [حریم خصوصی / Privacy Policy](PRIVACY.md) — چه داده‌ای (اگر باشد) جمع‌آوری می‌شود، کانال اعلان و فرمان، و سیاست نگهداری داده. نسخهٔ عمومی: <https://a-z-exe.github.io/SchnellVPN/privacy.html>
+- [انتشار در فروشگاه‌ها / STORE.md](STORE.md) — ساخت و ارسال نسخهٔ گوگل‌پلی (AAB) و مایکروسافت استور (MSIX)، چک‌لیست‌ها و تفاوت نسخه‌ها.
 - [امنیت / Security Policy](SECURITY.md) — نحوه‌ی گزارش نقاط ضعف، یکپارچگی به‌روزرسانی (SHA-256) و مرزهای امنیتی.
 - [مشارکت / Contributing](CONTRIBUTING.md) — ارسال pull request، CI، و قواعد کد.
 

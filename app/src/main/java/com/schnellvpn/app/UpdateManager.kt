@@ -89,7 +89,13 @@ object UpdateManager {
         return false
     }
 
-    suspend fun checkForUpdate(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+    // Play build has no GitHub APK updater (Play policy).
+    suspend fun checkForUpdate(context: Context): UpdateInfo? {
+        if (BuildConfig.DISTRIBUTION_PLAY) return null
+        return checkForUpdateFromGitHub(context)
+    }
+
+    private suspend fun checkForUpdateFromGitHub(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
             val conn = URL(API_URL).openConnection() as HttpURLConnection
             conn.connectTimeout = 2_000
