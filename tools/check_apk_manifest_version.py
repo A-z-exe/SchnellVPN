@@ -74,7 +74,18 @@ def main(argv: list[str]) -> int:
             print(f"{path}: no AndroidManifest.xml found (not an APK/AAB?)")
             return 1
         manifest = zf.read(manifest_name)
-    strings = manifest_strings(manifest)
+    try:
+        strings = manifest_strings(manifest)
+    except ValueError:
+        # AAB: bundletool stores the manifest in protobuf XML, where every
+        # string is a length-delimited UTF-8 field (e.g. the versionName
+        # attribute value), so a plain byte search is exact enough here.
+        if expected.encode("utf-8") in manifest:
+            print(f"{path}: protobuf manifest contains {expected!r} — OK")
+            return 0
+        print(f"{path}: protobuf manifest does NOT contain {expected!r} "
+              "— version mismatch")
+        return 1
     joined = " ".join(strings)
     if expected in joined:
         print(f"{path}: manifest string pool contains {expected!r} — OK")
