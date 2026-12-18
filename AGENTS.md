@@ -18,7 +18,7 @@ locally instead of burning a CI round.
 On a version bump or before tagging, also check version sync:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Version 1.7.22
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Version 1.7.23
 ```
 
 ## 2. What local verification does and does not cover

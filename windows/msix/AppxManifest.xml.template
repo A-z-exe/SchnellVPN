@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   MSIX manifest template for the Microsoft Store build of SchnellVPN.
-  windows/build-msix.ps1 replaces the {{TOKENS}} below:
+  windows/build-msix.ps1 replaces the placeholders below:
     {{IDENTITY_NAME}}        Partner Center > App identity > Name
     {{PUBLISHER}}            Partner Center > App identity > Publisher (CN=...)
     {{PUBLISHER_DISPLAY_NAME}} Partner Center > App identity > Publisher display name
-    {{VERSION}}              four-part version, e.g. 1.7.22.0
+    {{VERSION}}              four-part version, e.g. 1.7.23.0
     {{DESCRIPTION}}          short package description
 -->
 <Package
