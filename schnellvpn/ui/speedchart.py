@@ -22,16 +22,16 @@ POINTS = 60
 
 THEMES = {
     "dark": {
-        "grid": QColor("#16202E"),
+        "grid": QColor("#3A3A7C"),
         "down": QColor("#34D399"),
-        "up": QColor("#22D3EE"),
-        "text": QColor("#6B7A90"),
+        "up": QColor("#A5A4FF"),
+        "text": QColor("#B9B9E0"),
     },
     "light": {
-        "grid": QColor("#E2E8F0"),
+        "grid": QColor("#E3E5F7"),
         "down": QColor("#059669"),
-        "up": QColor("#0891B2"),
-        "text": QColor("#64748B"),
+        "up": QColor("#5B5BD6"),
+        "text": QColor("#6B6D96"),
     },
 }
 
@@ -45,7 +45,7 @@ class SpeedChart(QWidget):
         self.upload: Deque[float] = deque([0.0] * POINTS, maxlen=POINTS)
         self._theme = "dark"
         self._idle = True
-        self.setMinimumHeight(96)
+        self.setMinimumHeight(44)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
     def set_theme(self, theme: str) -> None:

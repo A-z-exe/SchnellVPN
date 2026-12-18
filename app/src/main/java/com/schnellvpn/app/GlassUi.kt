@@ -19,13 +19,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 /**
- * Gradient background with soft, slowly drifting colour blobs — the "light" that the
- * translucent glass panels sit on. When [enabled] is false it is just an empty Box.
+ * Happ-style indigo backdrop: vertical gradient, a soft violet glow behind the
+ * hero area and subtle wave curves near the bottom. When [enabled] is false it
+ * is just an empty Box.
  */
 @Composable
 fun GlassBackground(isDark: Boolean, enabled: Boolean, content: @Composable BoxScope.() -> Unit) {
@@ -42,41 +45,51 @@ fun GlassBackground(isDark: Boolean, enabled: Boolean, content: @Composable BoxS
     )
 
     val base = if (isDark) {
-        listOf(Color(0xFF0A1226), Color(0xFF0E1B33), Color(0xFF0C2438))
+        listOf(Color(0xFF212164), Color(0xFF191950), Color(0xFF101036))
     } else {
-        listOf(Color(0xFFF2F7FA), Color(0xFFEAF6F4), Color(0xFFFDF3E4))
+        listOf(Color(0xFFF6F6FF), Color(0xFFEEF0FF), Color(0xFFE4E7FB))
     }
-    val blobs = if (isDark) {
-        listOf(Color(0xFF22D3BE), Color(0xFF1E5F8C), Color(0xFFF5A623))
-    } else {
-        listOf(Color(0xFF7FE3D6), Color(0xFFA9C7E8), Color(0xFFFFD08A))
-    }
-    val strength = if (isDark) 0.55f else 0.70f
+    val glow = if (isDark) Color(0xFF6C6BF5) else Color(0xFF8F8DFF)
+    val wave = if (isDark) Color.White else Color(0xFF5B5BD6)
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(base))) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val r = maxOf(w, h) * 0.6f
             val d = drift
-            drawBlob(blobs[0], Offset(w * (0.15f + 0.25f * d), h * (0.12f + 0.10f * d)), r, strength)
-            drawBlob(blobs[1], Offset(w * (0.90f - 0.30f * d), h * (0.45f + 0.10f * d)), r * 0.9f, strength)
-            drawBlob(blobs[2], Offset(w * (0.30f + 0.20f * d), h * (0.95f - 0.15f * d)), r * 0.8f, strength)
+            // Soft violet glow behind the power hero.
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        glow.copy(alpha = if (isDark) 0.34f else 0.20f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * (0.5f + 0.04f * (d - 0.5f)), h * 0.28f),
+                    radius = maxOf(w, h) * 0.62f
+                ),
+                radius = maxOf(w, h) * 0.62f,
+                center = Offset(w * (0.5f + 0.04f * (d - 0.5f)), h * 0.28f)
+            )
+            // Subtle wave lines near the bottom, like the Happ main screen.
+            for (index in 0 until 3) {
+                val y0 = h * (0.62f + index * 0.11f)
+                val path = Path().apply {
+                    moveTo(-w * 0.05f, y0)
+                    cubicTo(
+                        w * 0.28f, y0 - h * (0.10f + 0.02f * d),
+                        w * 0.62f, y0 + h * 0.06f,
+                        w * 1.05f, y0 - h * 0.04f
+                    )
+                }
+                drawPath(
+                    path = path,
+                    color = wave.copy(alpha = (if (isDark) 0.055f else 0.07f) * (3 - index) / 3f),
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+            }
         }
         content()
     }
-}
-
-private fun DrawScope.drawBlob(color: Color, center: Offset, radius: Float, strength: Float) {
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(color.copy(alpha = strength), Color.Transparent),
-            center = center,
-            radius = radius
-        ),
-        radius = radius,
-        center = center
-    )
 }
 
 /**
@@ -91,8 +104,8 @@ fun Modifier.panel(
     solid: Color = colors.surface
 ): Modifier {
     return if (glass) {
-        val top = if (isDark) 0.16f else 0.60f
-        val bottom = if (isDark) 0.05f else 0.30f
+        val top = if (isDark) 0.14f else 0.60f
+        val bottom = if (isDark) 0.045f else 0.30f
         this
             .clip(shape)
             .background(
@@ -102,7 +115,7 @@ fun Modifier.panel(
             .border(
                 1.dp,
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = if (isDark) 0.45f else 0.95f), Color.White.copy(alpha = 0.08f))
+                    listOf(Color.White.copy(alpha = if (isDark) 0.34f else 0.95f), Color.White.copy(alpha = 0.06f))
                 ),
                 shape
             )

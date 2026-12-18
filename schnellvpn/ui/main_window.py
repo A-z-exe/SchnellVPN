@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSystemTrayIcon,
     QToolButton,
     QTreeWidget,
@@ -57,17 +58,26 @@ from .dialogs import (
     SettingsDialog,
     ShareDialog,
 )
+from .happ_widgets import Backdrop, PowerButton, ServerItemDelegate
 from .i18n import LANGS, RTL_LANGS, t
 from .speedchart import SpeedChart
 from .theme import (
     ACCENT,
+    ACCENT_DARK,
+    ACCENT_SOFT,
     DANGER,
     SUCCESS,
     WARN,
     app_icon,
     connected_icon,
+    gauge_icon,
     gear_icon,
+    more_icon,
+    plus_icon,
+    refresh_icon,
     stylesheet,
+    sun_icon,
+    moon_icon,
 )
 
 STATE_IDLE = "idle"
@@ -201,8 +211,8 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("SchnellVPN")
         self.setWindowIcon(app_icon())
-        self.setMinimumSize(720, 500)
-        self.resize(780, 520)
+        self.setMinimumSize(720, 520)
+        self.resize(840, 680)
 
         self._build_ui()
         self._build_tray()
@@ -227,80 +237,61 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ layout
 
     def _build_ui(self) -> None:
-        root = QWidget()
-        root.setObjectName("root")
+        root = Backdrop()
+        self._backdrop = root
         self.setCentralWidget(root)
 
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(24, 20, 24, 16)
-        outer.setSpacing(14)
+        outer.setContentsMargins(22, 14, 22, 12)
+        outer.setSpacing(6)
 
         outer.addLayout(self._build_header())
-        outer.addWidget(self._build_connection_card())
-        outer.addLayout(self._build_toolbar())
-
-        self.section_label = QLabel()
-        self.section_label.setObjectName("section")
-        outer.addWidget(self.section_label)
-
-        self.tree = QTreeWidget()
-        self.tree.setColumnCount(5)
-        self.tree.setRootIsDecorated(True)
-        self.tree.setIndentation(18)
-        self.tree.setAlternatingRowColors(False)
-        self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.tree.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.tree.setFocusPolicy(Qt.StrongFocus)
-        # Fullscreen: the styled scrollbar can vanish from the layout, making
-        # the server list impossible to scroll. Keep it always visible.
-        self.tree.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
-        header = self.tree.header()
-        header.setSectionResizeMode(0, QHeaderView.Stretch)
-        for column in (1, 2, 3, 4):
-            header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
-        header.setHighlightSections(False)
-        header.setSectionsClickable(True)
-        header.sectionClicked.connect(self._on_header_clicked)
-        self.tree.itemSelectionChanged.connect(self._on_selection_changed)
-        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.tree.customContextMenuRequested.connect(self._table_menu)
-        self.tree.itemDoubleClicked.connect(self._row_activated)
-        self.tree.installEventFilter(self)
-        self.tree.itemExpanded.connect(self._on_profile_expanded)
-        self.tree.itemCollapsed.connect(self._on_profile_collapsed)
-        self._collapsed_profiles: set[int] = set()
-        outer.addWidget(self.tree, 1)
-
-        self.empty_label = QLabel()
-        self.empty_label.setAlignment(Qt.AlignCenter)
-        self.empty_label.setObjectName("hint")
-        self.empty_label.setTextFormat(Qt.RichText)
-        self.empty_label.setOpenExternalLinks(True)
-        outer.addWidget(self.empty_label)
-
+        outer.addLayout(self._build_hero())
+        outer.addWidget(self._build_sheet(), 1)
         outer.addLayout(self._build_footer())
 
     def _build_header(self) -> QHBoxLayout:
+        """Minimal Happ-style top bar: gear/theme on the leading side, '+' on the trailing side."""
         row = QHBoxLayout()
-        row.setSpacing(16)
+        row.setSpacing(4)
 
-        logo = QLabel()
-        logo.setPixmap(app_icon().pixmap(48, 48))
-        logo.setFixedSize(48, 48)
-        self.logo_label = logo
-        row.addWidget(logo)
+        left = QHBoxLayout()
+        left.setSpacing(2)
+        self.settings_button = QToolButton()
+        self.settings_button.setObjectName("ghost")
+        self.settings_button.setIconSize(QSize(22, 22))
+        self.settings_button.clicked.connect(self._open_settings)
+        left.addWidget(self.settings_button)
 
-        titles = QVBoxLayout()
-        titles.setSpacing(2)
-        self.title_label = QLabel("SchnellVPN")
+        self.theme_button = QToolButton()
+        self.theme_button.setObjectName("ghost")
+        self.theme_button.clicked.connect(self._toggle_theme)
+        left.addWidget(self.theme_button)
+        left.addStretch(1)
+
+        self.title_label = QLabel("SchnellVPN", self)
         self.title_label.setObjectName("title")
-        titles.addWidget(self.title_label)
-        self.subtitle_label = QLabel()
-        self.subtitle_label.setObjectName("subtitle")
-        titles.addWidget(self.subtitle_label)
-        row.addLayout(titles)
-        row.addStretch(1)
+        self.title_label.setAlignment(Qt.AlignCenter)
+        center = QHBoxLayout()
+        center.addStretch(1)
+        center.addWidget(self.title_label)
+        center.addStretch(1)
+
+        right = QHBoxLayout()
+        right.setSpacing(2)
+        right.addStretch(1)
+
+        self.add_sub_button = QToolButton()
+        self.add_sub_button.setObjectName("ghost")
+        self.add_sub_button.setIconSize(QSize(24, 24))
+        self.add_sub_button.setPopupMode(QToolButton.InstantPopup)
+        sub_menu = QMenu(self.add_sub_button)
+        self.add_clipboard_action = sub_menu.addAction(t(self.lang, "add_from_clipboard"))
+        self.add_clipboard_action.triggered.connect(self._add_from_clipboard)
+        self.add_manual_action = sub_menu.addAction(t(self.lang, "add_manual"))
+        self.add_manual_action.triggered.connect(self._import_servers)
+        self.add_sub_button.setMenu(sub_menu)
+        right.addWidget(self.add_sub_button)
 
         self.lang_button = QToolButton()
         self.lang_button.setText(LANG_NAMES.get(self.lang, "FA").upper())
@@ -310,111 +301,83 @@ class MainWindow(QMainWindow):
             action = lang_menu.addAction(name)
             action.triggered.connect(lambda _checked=False, c=code: self.apply_language(c))
         self.lang_button.setMenu(lang_menu)
-        row.addWidget(self.lang_button)
+        self.lang_button.setVisible(False)
+        right.addWidget(self.lang_button)
 
-        self.theme_button = QToolButton()
-        self.theme_button.clicked.connect(self._toggle_theme)
-        row.addWidget(self.theme_button)
+        row.addLayout(left, 1)
+        row.addLayout(center, 0)
+        row.addLayout(right, 1)
 
-        self.settings_button = QToolButton()
-        self.settings_button.setIconSize(QSize(18, 18))
-        self.settings_button.clicked.connect(self._open_settings)
-        row.addWidget(self.settings_button)
+        # Kept as attributes because apply_language() updates them; the Happ
+        # layout keeps the header minimal so they are not shown.
+        self.subtitle_label = QLabel(self)
+        self.subtitle_label.setObjectName("subtitle")
+        self.subtitle_label.setVisible(False)
+        self.section_label = QLabel(self)
+        self.section_label.setObjectName("section")
+        self.section_label.setVisible(False)
         self._refresh_header_icons()
         return row
 
-    def _build_connection_card(self) -> QFrame:
-        """Merged status + speed card (Happ-style single hero card)."""
-        card = QFrame()
-        card.setObjectName("card")
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(20, 16, 20, 14)
-        layout.setSpacing(12)
+    def _build_hero(self) -> QVBoxLayout:
+        """Centered circular power hero with a compact status line underneath."""
+        hero = QVBoxLayout()
+        hero.setContentsMargins(0, 8, 0, 4)
+        hero.setSpacing(2)
 
-        # --- Row 1: status + chips ---
-        row1 = QHBoxLayout()
-        row1.setSpacing(10)
+        self.connect_button = PowerButton()
+        self.connect_button.clicked.connect(self._connect_clicked)
+        self.power_button = self.connect_button
+        hero.addWidget(self.connect_button, 0, Qt.AlignHCenter)
+
+        status_row = QHBoxLayout()
+        status_row.setSpacing(6)
+        status_row.addStretch(1)
         self.status_dot = QLabel("\u25cf")
-        self.status_dot.setStyleSheet(f"color: {ACCENT}; font-size: 13px;")
+        self.status_dot.setStyleSheet(f"color: {ACCENT}; font-size: 11px;")
+        status_row.addWidget(self.status_dot)
         self.status_label = QLabel()
         self.status_label.setObjectName("status")
-        row1.addWidget(self.status_dot)
-        row1.addWidget(self.status_label)
-        self.delay_chip = QLabel()
-        self.delay_chip.setObjectName("chip")
-        self.uptime_chip = QLabel()
-        self.uptime_chip.setObjectName("chip")
-        row1.addWidget(self.delay_chip)
-        row1.addWidget(self.uptime_chip)
-        row1.addStretch(1)
-        layout.addLayout(row1)
+        self.status_label.setAlignment(Qt.AlignCenter)
+        status_row.addWidget(self.status_label)
+        status_row.addStretch(1)
+        hero.addLayout(status_row)
+        return hero
 
-        # --- Row 2: full-width primary connect button ---
-        self.connect_button = QPushButton()
-        self.connect_button.setObjectName("primary")
-        self.connect_button.setMinimumHeight(46)
-        self.connect_button.clicked.connect(self._connect_clicked)
-        layout.addWidget(self.connect_button)
+    def _build_sheet(self) -> QFrame:
+        """Rounded bottom sheet: profile header, metrics row, server list, hint."""
+        sheet = QFrame()
+        sheet.setObjectName("sheet")
+        layout = QVBoxLayout(sheet)
+        layout.setContentsMargins(18, 12, 18, 10)
+        layout.setSpacing(6)
 
-        # --- Row 3: speed chips + sparkline ---
-        row3 = QHBoxLayout()
-        row3.setSpacing(8)
-        self.speed_down_label = QLabel("\u2014")
-        self.speed_down_label.setObjectName("chip")
-        self.speed_up_label = QLabel("\u2014")
-        self.speed_up_label.setObjectName("chip")
-        row3.addWidget(self.speed_down_label)
-        row3.addWidget(self.speed_up_label)
-        row3.addStretch(1)
+        # --- Profile header: combo | refresh | ping | kebab ---
+        header_row = QHBoxLayout()
+        header_row.setSpacing(4)
 
-        self.speed_chart = SpeedChart()
-        self.speed_chart.set_theme(self.store.get_setting("theme", "dark"))
-        self.speed_chart.setVisible(False)
-        self.speed_chart.setFixedWidth(160)
-        row3.addWidget(self.speed_chart)
-        layout.addLayout(row3)
-
-        # --- Row 4: hint (idle text / messages) ---
-        self.hint_label = QLabel()
-        self.hint_label.setObjectName("hint")
-        self.hint_label.setWordWrap(True)
-        layout.addWidget(self.hint_label)
-
-        return card
-
-    def _build_toolbar(self) -> QHBoxLayout:
-        """Minimal toolbar: profile combo | add ▾ | refresh | ⋯ (kebab)."""
-        row = QHBoxLayout()
-        row.setSpacing(10)
-
-        # Profile combo (moved from header)
         self.profile_combo = QComboBox()
+        self.profile_combo.setObjectName("profileCombo")
         self.profile_combo.setMinimumWidth(160)
+        self.profile_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
-        row.addWidget(self.profile_combo)
+        header_row.addWidget(self.profile_combo, 1)
 
-        # Add subscription ▾
-        self.add_sub_button = QToolButton()
-        self.add_sub_button.setPopupMode(QToolButton.InstantPopup)
-        self.add_sub_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        sub_menu = QMenu(self.add_sub_button)
-        sub_menu.addAction(t(self.lang, "add_from_clipboard")).triggered.connect(
-            self._add_from_clipboard
-        )
-        sub_menu.addAction(t(self.lang, "add_manual")).triggered.connect(
-            self._import_servers
-        )
-        self.add_sub_button.setMenu(sub_menu)
-        row.addWidget(self.add_sub_button)
-
-        # Refresh subscriptions
-        self.refresh_button = QPushButton()
+        self.refresh_button = QToolButton()
+        self.refresh_button.setObjectName("sheetAction")
+        self.refresh_button.setIconSize(QSize(20, 20))
         self.refresh_button.clicked.connect(self._refresh_subscriptions)
-        row.addWidget(self.refresh_button)
+        header_row.addWidget(self.refresh_button)
 
-        # Kebab menu: ping, delay, logs, share, check update
+        self.ping_button = QToolButton()
+        self.ping_button.setObjectName("sheetAction")
+        self.ping_button.setIconSize(QSize(20, 20))
+        self.ping_button.clicked.connect(self._ping_all)
+        header_row.addWidget(self.ping_button)
+
         self.more_button = QToolButton()
-        self.more_button.setText("\u22ef")  # ⋯
+        self.more_button.setObjectName("sheetAction")
+        self.more_button.setIconSize(QSize(20, 20))
         self.more_button.setPopupMode(QToolButton.InstantPopup)
         more_menu = QMenu(self.more_button)
 
@@ -423,6 +386,13 @@ class MainWindow(QMainWindow):
 
         self.delay_action = more_menu.addAction(t(self.lang, "test_delay"))
         self.delay_action.triggered.connect(self._test_delays)
+
+        more_menu.addSeparator()
+
+        self.sort_ping_action = more_menu.addAction(t(self.lang, "sort_ping"))
+        self.sort_ping_action.triggered.connect(lambda: self._on_header_clicked(3))
+        self.sort_delay_action = more_menu.addAction(t(self.lang, "sort_delay"))
+        self.sort_delay_action.triggered.connect(lambda: self._on_header_clicked(4))
 
         more_menu.addSeparator()
 
@@ -440,9 +410,87 @@ class MainWindow(QMainWindow):
         self.update_action.triggered.connect(self._check_update)
 
         self.more_button.setMenu(more_menu)
-        row.addWidget(self.more_button)
+        header_row.addWidget(self.more_button)
+        layout.addLayout(header_row)
 
-        return row
+        # --- Metrics row: latency/uptime chips + speed readout + sparkline ---
+        meta_row = QHBoxLayout()
+        meta_row.setSpacing(8)
+        self.delay_chip = QLabel()
+        self.delay_chip.setObjectName("chip")
+        self.delay_chip.setVisible(False)
+        self.uptime_chip = QLabel()
+        self.uptime_chip.setObjectName("chip")
+        self.uptime_chip.setVisible(False)
+        meta_row.addWidget(self.delay_chip)
+        meta_row.addWidget(self.uptime_chip)
+        meta_row.addStretch(1)
+
+        self.speed_down_label = QLabel("\u2014")
+        self.speed_down_label.setObjectName("meta")
+        self.speed_up_label = QLabel("\u2014")
+        self.speed_up_label.setObjectName("meta")
+        meta_row.addWidget(self.speed_down_label)
+        meta_row.addWidget(self.speed_up_label)
+
+        self.speed_chart = SpeedChart()
+        self.speed_chart.set_theme(self.store.get_setting("theme", "dark"))
+        self.speed_chart.setVisible(False)
+        self.speed_chart.setFixedSize(128, 46)
+        meta_row.addWidget(self.speed_chart)
+        layout.addLayout(meta_row)
+
+        # --- Server list (Happ-style rows painted by the delegate) ---
+        self.tree = QTreeWidget()
+        self.tree.setColumnCount(5)
+        self.tree.setRootIsDecorated(False)
+        self.tree.setIndentation(0)
+        self.tree.setAlternatingRowColors(False)
+        self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tree.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tree.setFocusPolicy(Qt.StrongFocus)
+        self.tree.setMouseTracking(True)
+        self.tree.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        # Fullscreen: the styled scrollbar can vanish from the layout, making
+        # the server list impossible to scroll. Keep it always visible.
+        self.tree.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        header = self.tree.header()
+        header.setSectionResizeMode(0, QHeaderView.Stretch)
+        for column in (1, 2, 3, 4):
+            header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
+            self.tree.setColumnHidden(column, True)
+        header.setHighlightSections(False)
+        header.setSectionsClickable(True)
+        header.sectionClicked.connect(self._on_header_clicked)
+        header.setVisible(False)
+        self._delegate = ServerItemDelegate(self.tree)
+        self._delegate.set_theme(self.store.get_setting("theme", "dark"))
+        self.tree.setItemDelegateForColumn(0, self._delegate)
+        self.tree.itemSelectionChanged.connect(self._on_selection_changed)
+        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._table_menu)
+        self.tree.itemDoubleClicked.connect(self._row_activated)
+        self.tree.installEventFilter(self)
+        self.tree.itemExpanded.connect(self._on_profile_expanded)
+        self.tree.itemCollapsed.connect(self._on_profile_collapsed)
+        self._collapsed_profiles: set[int] = set()
+        layout.addWidget(self.tree, 1)
+
+        self.empty_label = QLabel()
+        self.empty_label.setAlignment(Qt.AlignCenter)
+        self.empty_label.setObjectName("hint")
+        self.empty_label.setTextFormat(Qt.RichText)
+        self.empty_label.setOpenExternalLinks(True)
+        self.empty_label.setWordWrap(True)
+        layout.addWidget(self.empty_label, 1)
+
+        self.hint_label = QLabel()
+        self.hint_label.setObjectName("hint")
+        self.hint_label.setWordWrap(True)
+        layout.addWidget(self.hint_label)
+
+        return sheet
 
     def _share_profile(self) -> None:
         profile = self.store.profile
@@ -473,12 +521,11 @@ class MainWindow(QMainWindow):
         row.addWidget(self.engine_chip)
         row.addStretch(1)
 
-        # Buy subscription (moved from toolbar)
         self.buy_button = QPushButton()
+        self.buy_button.setObjectName("buy")
         self.buy_button.clicked.connect(self._buy_subscription)
         row.addWidget(self.buy_button)
 
-        # Version (moved from header)
         self.footer_version = QLabel(f"v{__version__}")
         self.footer_version.setObjectName("version")
         row.addWidget(self.footer_version)
@@ -533,14 +580,24 @@ class MainWindow(QMainWindow):
         self.lang_button.setText(self.lang.upper())
 
         self.subtitle_label.setText(t(self.lang, "tagline"))
+        self.title_label.setToolTip(t(self.lang, "tagline"))
         self.section_label.setText(t(self.lang, "servers").upper())
-        self.add_sub_button.setText(f"+  {t(self.lang, 'add_subscription')}")
-        self.refresh_button.setText(t(self.lang, "refresh_subscription"))
+        self.add_sub_button.setToolTip(t(self.lang, "add_subscription"))
+        self.add_sub_button.setAccessibleName(t(self.lang, "add_subscription"))
+        self.add_clipboard_action.setText(t(self.lang, "add_from_clipboard"))
+        self.add_manual_action.setText(t(self.lang, "add_manual"))
         self.refresh_button.setToolTip(t(self.lang, "refresh_subscription_hint"))
+        self.refresh_button.setAccessibleName(t(self.lang, "refresh_subscription"))
+        self.ping_button.setToolTip(t(self.lang, "test_ping"))
+        self.ping_button.setAccessibleName(t(self.lang, "test_ping"))
+        self.more_button.setToolTip(t(self.lang, "more_actions"))
+        self.more_button.setAccessibleName(t(self.lang, "more_actions"))
 
         # Kebab menu actions
         self.ping_action.setText(t(self.lang, "test_ping"))
         self.delay_action.setText(t(self.lang, "test_delay"))
+        self.sort_ping_action.setText(t(self.lang, "sort_ping"))
+        self.sort_delay_action.setText(t(self.lang, "sort_delay"))
         self.logs_action.setText(t(self.lang, "logs"))
         self.share_action.setText(t(self.lang, "share"))
         self.update_action.setText(t(self.lang, "check_update"))
@@ -571,12 +628,7 @@ class MainWindow(QMainWindow):
             ]
         )
         self._align_headers()
-        self.empty_label.setText(
-            f"{html.escape(t(self.lang, 'servers_empty'))}<br>"
-            f"{html.escape(t(self.lang, 'servers_empty_hint'))}<br><br>"
-            f'<a href="{CHANNEL_URL}" style="color: #F5A623;">'
-            f"{html.escape(t(self.lang, 'channel_hint'))}</a>"
-        )
+        self._update_empty_label()
         self.tray_show_action.setText(t(self.lang, "show"))
         self.tray_about_action.setText(t(self.lang, "about"))
         self.tray_quit_action.setText(t(self.lang, "quit"))
@@ -603,14 +655,40 @@ class MainWindow(QMainWindow):
 
     def _update_theme_button(self) -> None:
         theme = self.store.get_setting("theme", "dark")
-        self.theme_button.setText("\u263c" if theme == "dark" else "\u263e")
+        self.theme_button.setIcon(
+            QIcon(
+                (sun_icon if theme == "dark" else moon_icon)(
+                    20, QColor("#EDEDFF") if theme == "dark" else QColor("#2E2E6A")
+                )
+            )
+        )
         self._refresh_header_icons()
 
     def _refresh_header_icons(self) -> None:
         dark = self.store.get_setting("theme", "dark") == "dark"
-        color = QColor("#E6EDF3") if dark else QColor("#0F172A")
+        color = QColor("#EDEDFF") if dark else QColor("#2E2E6A")
         if hasattr(self, "settings_button"):
-            self.settings_button.setIcon(QIcon(gear_icon(18, color)))
+            self.settings_button.setIcon(QIcon(gear_icon(22, color)))
+        if hasattr(self, "add_sub_button"):
+            self.add_sub_button.setIcon(QIcon(plus_icon(24, color)))
+        if hasattr(self, "refresh_button"):
+            self.refresh_button.setIcon(QIcon(refresh_icon(20, color)))
+        if hasattr(self, "ping_button"):
+            self.ping_button.setIcon(QIcon(gauge_icon(20, color)))
+        if hasattr(self, "more_button"):
+            self.more_button.setIcon(QIcon(more_icon(20, color)))
+
+    def _update_empty_label(self) -> None:
+        if not hasattr(self, "empty_label"):
+            return
+        dark = self.store.get_setting("theme", "dark") == "dark"
+        link_color = ACCENT_SOFT if dark else ACCENT_DARK
+        self.empty_label.setText(
+            f"{html.escape(t(self.lang, 'servers_empty'))}<br>"
+            f"{html.escape(t(self.lang, 'servers_empty_hint'))}<br><br>"
+            f'<a href="{CHANNEL_URL}" style="color: {link_color};">'
+            f"{html.escape(t(self.lang, 'channel_hint'))}</a>"
+        )
 
     def _toggle_theme(self) -> None:
         theme = "light" if self.store.get_setting("theme", "dark") == "dark" else "dark"
@@ -619,11 +697,20 @@ class MainWindow(QMainWindow):
         self._update_theme_button()
 
     def _apply_stylesheet(self) -> None:
+        theme = self.store.get_setting("theme", "dark")
         app = QApplication.instance()
         if app:
-            app.setStyleSheet(stylesheet(self.store.get_setting("theme", "dark")))
+            app.setStyleSheet(stylesheet(theme))
         if hasattr(self, "speed_chart"):
-            self.speed_chart.set_theme(self.store.get_setting("theme", "dark"))
+            self.speed_chart.set_theme(theme)
+        if hasattr(self, "_backdrop"):
+            self._backdrop.set_theme(theme)
+        if hasattr(self, "_delegate"):
+            self._delegate.set_theme(theme)
+        if hasattr(self, "tree"):
+            self.tree.viewport().update()
+        self._refresh_header_icons()
+        self._update_empty_label()
 
     # ------------------------------------------------------------------ profiles
 
@@ -788,7 +875,12 @@ class MainWindow(QMainWindow):
         item.setText(0, f"{server.icon}  {server.name}")
         item.setData(0, Qt.UserRole, (profile_id, server.id))
         item.setData(0, Qt.UserRole + 1, "server")
-        item.setText(1, self._address_of(server.link))
+        # Extra fields read by the Happ-style row delegate.
+        item.setData(0, Qt.UserRole + 2, server.name)
+        item.setData(0, Qt.UserRole + 3, server.icon)
+        address = self._address_of(server.link)
+        item.setText(1, address)
+        item.setToolTip(0, f"{server.name}\n{address}\n{server.label}")
         item.setForeground(1, QColor("#7C8CA2"))
         item.setText(2, server.label)
         item.setForeground(2, QColor("#8496AC"))
@@ -815,6 +907,14 @@ class MainWindow(QMainWindow):
             group.setText(0, f"{profile.name}{mark}  ({len(profile.servers)})")
             group.setData(0, Qt.UserRole, profile.id)
             group.setData(0, Qt.UserRole + 1, "profile")
+            group.setData(0, Qt.UserRole + 2, is_active)
+            group.setData(
+                0,
+                Qt.UserRole + 4,
+                f"{t(self.lang, 'servers')}  \u00b7  {len(profile.servers)}"
+                if is_active
+                else f"{profile.name}  \u00b7  {len(profile.servers)}",
+            )
             group.setForeground(0, QColor(ACCENT if is_active else "#93A6BF"))
             group.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             for server in profile.servers:
@@ -2199,14 +2299,18 @@ class MainWindow(QMainWindow):
             self.uptime_chip.setVisible(False)
 
         self.status_label.setText(status)
-        self.status_dot.setStyleSheet(f"color: {dot}; font-size: 13px;")
+        self.status_dot.setStyleSheet(f"color: {dot}; font-size: 11px;")
         self.connect_button.setText(button)
+        self.connect_button.setToolTip(button)
+        self.connect_button.setAccessibleName(button)
         self.connect_button.setEnabled(enabled)
         self.connect_button.setProperty(
             "state", "on" if self.state in (STATE_CONNECTED, STATE_RECONNECTING) else "off"
         )
         self.connect_button.style().unpolish(self.connect_button)
         self.connect_button.style().polish(self.connect_button)
+        if hasattr(self.connect_button, "set_visual_state"):
+            self.connect_button.set_visual_state(self.state)
         self._update_proxy_chip()
 
     def _refresh_metrics(self) -> None:

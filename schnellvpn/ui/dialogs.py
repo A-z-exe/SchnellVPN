@@ -50,8 +50,8 @@ MAX_CONNECTIONS = 500
 
 
 def link_style() -> str:
-    """Mid-teal link colour that keeps readable contrast on both themes."""
-    return 'style="color: #14B8A6;"'
+    """Violet link colour that keeps readable contrast on both themes."""
+    return 'style="color: #8F8DFF;"'
 
 
 class BaseDialog(QDialog):
@@ -307,13 +307,13 @@ class SettingsDialog(BaseDialog):
         engine_path.setWordWrap(True)
         engine_path.setTextInteractionFlags(Qt.TextSelectableByMouse)
         for label in (engine_caption, engine_path):
-            label.setStyleSheet("color: #7C8CA2; font-size: 11px;")
+            label.setStyleSheet("color: #9A9AD0; font-size: 11px;")
         layout.addWidget(engine_caption)
         layout.addWidget(engine_path)
 
         note = QLabel(self.tr_("startup_note"))
         note.setWordWrap(True)
-        note.setStyleSheet("color: #7C8CA2; font-size: 11px;")
+        note.setStyleSheet("color: #9A9AD0; font-size: 11px;")
         layout.addWidget(note)
 
         folder_row = QHBoxLayout()
@@ -337,7 +337,7 @@ class SettingsDialog(BaseDialog):
 
         update_row = QHBoxLayout()
         version_label = QLabel(self.tr_("version", version=self.version))
-        version_label.setStyleSheet("color: #7C8CA2; font-size: 11.5px;")
+        version_label.setStyleSheet("color: #9A9AD0; font-size: 11.5px;")
         update_row.addWidget(version_label)
         update_row.addStretch(1)
         check_update = QPushButton(self.tr_("check_update"))
@@ -353,7 +353,7 @@ class SettingsDialog(BaseDialog):
         layout.addWidget(body)
 
         engine = QLabel(f"{self.tr_('engine')}: Xray-core")
-        engine.setStyleSheet("color: #7C8CA2; font-size: 11.5px;")
+        engine.setStyleSheet("color: #9A9AD0; font-size: 11.5px;")
         engine.setLayoutDirection(Qt.LeftToRight)
         layout.addWidget(engine)
 
@@ -538,7 +538,7 @@ class LogsDialog(BaseDialog):
                     else Qt.AlignLeft | Qt.AlignVCenter
                 )
                 if column == 3:
-                    item.setForeground(QColor("#7C8CA2"))
+                    item.setForeground(QColor("#9A9AD0"))
                 self.conn_view.setItem(0, column, item)
         while self.conn_view.rowCount() > MAX_CONNECTIONS:
             self.conn_view.removeRow(self.conn_view.rowCount() - 1)
@@ -581,7 +581,7 @@ class LogsDialog(BaseDialog):
 def qr_pixmap(text: str, size: int = 220) -> QPixmap:
     qr = segno.make(text, error="m")
     buffer = io.BytesIO()
-    qr.save(buffer, kind="png", scale=8, border=2, dark="#0B1220", light="#FFFFFF")
+    qr.save(buffer, kind="png", scale=8, border=2, dark="#191950", light="#FFFFFF")
     pixmap = QPixmap()
     pixmap.loadFromData(buffer.getvalue())
     return pixmap.scaled(
@@ -618,7 +618,7 @@ class ShareDialog(BaseDialog):
         link.setTextInteractionFlags(Qt.TextSelectableByMouse)
         link.setLayoutDirection(Qt.LeftToRight)
         link.setAlignment(Qt.AlignCenter)
-        link.setStyleSheet("color: #7C8CA2; font-size: 11px;")
+        link.setStyleSheet("color: #9A9AD0; font-size: 11px;")
         layout.addWidget(link)
 
         row = QHBoxLayout()
@@ -667,7 +667,7 @@ class AboutDialog(BaseDialog):
 
         layout.addSpacing(6)
         engine = QLabel(f"{self.tr_('engine')}: Xray-core")
-        engine.setStyleSheet("color: #7C8CA2; font-size: 11.5px;")
+        engine.setStyleSheet("color: #9A9AD0; font-size: 11.5px;")
         engine.setLayoutDirection(Qt.LeftToRight)
         layout.addWidget(engine)
 
@@ -771,7 +771,7 @@ class BuyDialog(BaseDialog):
         self.status_label = QLabel(self.tr_("buy_loading"))
         self.status_label.setObjectName("hint")
         self.status_label.setWordWrap(True)
-        self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
+        self.status_label.setStyleSheet("color: #9A9AD0; font-size: 12px;")
         layout.addWidget(self.status_label)
 
         self.buy_button = QPushButton(self.tr_("buy_now"))
@@ -884,7 +884,7 @@ class BuyDialog(BaseDialog):
             self.plans_list.setCurrentRow(0)
             self.buy_button.setEnabled(True)
             self.status_label.setText(self.tr_("buy_ready"))
-            self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
+            self.status_label.setStyleSheet("color: #9A9AD0; font-size: 12px;")
         else:
             self.buy_button.setEnabled(False)
             self._show_error(self.tr_("buy_load_fail"))
@@ -894,7 +894,7 @@ class BuyDialog(BaseDialog):
 
     def _resume(self, order_id: str) -> None:
         self.status_label.setText(self.tr_("buy_resuming"))
-        self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
+        self.status_label.setStyleSheet("color: #9A9AD0; font-size: 12px;")
         self.buy_button.setEnabled(False)
         # Always expose the web checkout fallback in case polling stalls or fails.
         self.web_fallback.setVisible(True)
@@ -961,7 +961,7 @@ class BuyDialog(BaseDialog):
             return
         if not resume:
             self.status_label.setText(self.tr_("buy_wait"))
-            self.status_label.setStyleSheet("color: #7C8CA2; font-size: 12px;")
+            self.status_label.setStyleSheet("color: #9A9AD0; font-size: 12px;")
 
     def _poll_failed(self, exc: Exception) -> None:
         self._poll_task = None

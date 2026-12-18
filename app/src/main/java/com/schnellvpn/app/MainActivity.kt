@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -93,34 +94,34 @@ const val CHECKOUT_URL = "https://a-z-exe.github.io/SchnellVPN/checkout.html"
 const val BOT_URL = "https://t.me/SchnellVPN_Support_bot"
 const val CHANNEL_URL = "https://t.me/SchnellVPN"
 
-// ---------------- رنگ‌ها (پالتِ واحد تِیل — همگام با دسکتاپ) ----------------
+// ---------------- رنگ‌ها (پالتِ نیلی/بنفش به سبک Happ — همگام با دسکتاپ) ----------------
 data class AppColors(
     val bg: Color, val surface: Color, val surface2: Color, val border: Color,
     val text: Color, val textDim: Color,
-    val accent: Color,              // تِیل #22D3EE / #0D9488
+    val accent: Color,              // بنفش #6C6BF5 / #5B5BD6
     val success: Color,             // سبز #34D399
     val danger: Color               // قرمز #F87171
 )
 
 val DarkColors = AppColors(
-    bg = Color(0xFF0A1226),
-    surface = Color(0xFF12203A),
-    surface2 = Color(0xFF172A47),
-    border = Color(0xFF24405F),
-    text = Color(0xFFEDF4F8),
-    textDim = Color(0xFF93A6BF),
-    accent = Color(0xFF22D3EE),   // تِیل انسی (desktop ACCENT)
+    bg = Color(0xFF17173F),
+    surface = Color(0xFF26265E),
+    surface2 = Color(0xFF30307A),
+    border = Color(0xFF3A3A8A),
+    text = Color(0xFFF2F2FF),
+    textDim = Color(0xFFB0B0DC),
+    accent = Color(0xFF7C7BFF),   // بنفش Happ
     success = Color(0xFF34D399),
     danger = Color(0xFFF87171)
 )
 val LightColors = AppColors(
-    bg = Color(0xFFF3F7F9),
+    bg = Color(0xFFF1F2FC),
     surface = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFE8F1F3),
-    border = Color(0xFFCFE0E4),
-    text = Color(0xFF0D1B2A),
-    textDim = Color(0xFF55707A),
-    accent = Color(0xFF0D9488),   // تِیل تیره (desktop LIGHT primary)
+    surface2 = Color(0xFFECECFF),
+    border = Color(0xFFD5D7F5),
+    text = Color(0xFF191940),
+    textDim = Color(0xFF6B6D96),
+    accent = Color(0xFF5B5BD6),   // بنفش تیره
     success = Color(0xFF10B981),
     danger = Color(0xFFEF4444)
 )
@@ -419,7 +420,8 @@ class MainActivity : ComponentActivity() {
                                             onSwitchProfile = { switchProfile(it) },
                                             onToggleConnect = { toggleConnect(scope) },
                                             onOpenServers = { currentTab = Tab.SERVERS },
-                                            onOpenSettings = { currentTab = Tab.SETTINGS }
+                                            onOpenSettings = { currentTab = Tab.SETTINGS },
+                                            onAddLink = { addLinkInput = ""; showAddLinkDialog = true }
                                         )
                                         Tab.SERVERS -> ServersScreen(
                                             colors = colors,
@@ -1566,78 +1568,235 @@ fun HomeScreen(
     onSwitchProfile: (Int) -> Unit,
     onToggleConnect: () -> Unit,
     onOpenServers: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onAddLink: () -> Unit = onOpenServers
 ) {
+    val ctx = LocalContext.current
+    val activeProfile = profiles.find { it.id == activeProfileId }
     val server = servers.find { it.id == selectedId }
     val dataFlowing = VpnStatus.dataFlowing.value
     val tunnelLatency = VpnStatus.tunnelLatencyMs.value
     val ping = if (connected && tunnelLatency > 0) tunnelLatency else (server?.pingMs ?: 0)
 
     GlassBackground(isDark = isDark, enabled = glass) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        val ctx = LocalContext.current
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("SchnellVPN", color = colors.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2)
-                        .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.CreditCard, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(20.dp)) }
-                Box(
-                    Modifier.size(36.dp).panel(colors, glass, isDark, RoundedCornerShape(11.dp), solid = colors.surface2).clickable { onOpenSettings() },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(20.dp)) }
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp)) {
+            // Minimal top bar like Happ: gear on the leading side, "+" on the trailing side.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    IconAction(colors, Icons.Filled.Settings, "تنظیمات", tint = colors.text) { onOpenSettings() }
+                }
+                Text("SchnellVPN", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(colors, Icons.Filled.CreditCard, "خرید اشتراک", tint = colors.textDim) {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL)))
+                    }
+                    IconAction(colors, Icons.Filled.Add, "افزودن اشتراک یا لینک", tint = colors.text) { onAddLink() }
+                }
             }
-        }
 
-        if (profiles.size > 1) {
-            Spacer(Modifier.height(12.dp))
-            ProfileChips(colors, profiles, activeProfileId, onSwitchProfile)
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            ConnectGauge(
-                colors = colors,
-                connected = connected,
-                connecting = connecting,
-                pingMs = ping,
-                dataFlowing = dataFlowing,
-                glass = glass,
-                isDark = isDark,
-                onClick = onToggleConnect
-            )
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .panel(colors, glass, isDark, RoundedCornerShape(18.dp))
-                .clickable { onOpenServers() }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(server?.flag ?: "🏳", fontSize = 24.sp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(server?.name ?: "سروری انتخاب نشده", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(3.dp))
-                Text(server?.protocolLabel ?: "—", color = colors.textDim, fontSize = 11.sp)
+            if (profiles.size > 1) {
+                Spacer(Modifier.height(4.dp))
+                ProfileChips(colors, profiles, activeProfileId, onSwitchProfile)
             }
-            Text("‹", color = colors.textDim, fontSize = 18.sp)
-        }
 
-        Spacer(Modifier.height(14.dp))
+            // Hero: large centered circular power control.
+            Column(
+                Modifier.fillMaxWidth().weight(0.9f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ConnectGauge(
+                    colors = colors,
+                    connected = connected,
+                    connecting = connecting,
+                    pingMs = ping,
+                    dataFlowing = dataFlowing,
+                    glass = glass,
+                    isDark = isDark,
+                    onClick = onToggleConnect
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Box(
+                        Modifier.size(7.dp).clip(CircleShape).background(
+                            when {
+                                connecting -> colors.accent
+                                connected -> colors.success
+                                else -> colors.accent.copy(alpha = 0.7f)
+                            }
+                        )
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when {
+                            connecting -> "در حال اتصال…"
+                            connected -> "متصل" + (server?.name?.let { " به $it" } ?: "")
+                            else -> "آماده"
+                        },
+                        color = colors.textDim, fontSize = 12.sp
+                    )
+                }
+            }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatBox(colors, "مدت اتصال", fmtTime(durationSec), Modifier.weight(1f), glass, isDark)
-            StatBox(colors, "حجم مصرفی", "${"%.1f".format(dataMB)} MB", Modifier.weight(1f), glass, isDark)
+            // Bottom rounded sheet: subscription header, usage stats and server rows.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1.15f)
+                    .panel(colors, glass, isDark, RoundedCornerShape(28.dp), solid = colors.surface)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            activeProfile?.name ?: "اشتراک من",
+                            color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "${servers.size} سرور · ${if (connected) "متصل" else "آماده"}",
+                            color = colors.textDim, fontSize = 11.sp
+                        )
+                    }
+                    IconAction(colors, Icons.Filled.Refresh, "مدیریت سرورها", tint = colors.textDim) { onOpenServers() }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.accent.copy(alpha = 0.18f))
+                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL))) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("خرید", color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border.copy(alpha = 0.6f)))
+                Spacer(Modifier.height(10.dp))
+
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("مدت اتصال", color = colors.textDim, fontSize = 10.5.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text(fmtTime(durationSec), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("حجم مصرفی", color = colors.textDim, fontSize = 10.5.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text("${"%.1f".format(dataMB)} MB", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("تأخیر", color = colors.textDim, fontSize = 10.5.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            when {
+                                connecting -> "…"
+                                ping > 0 -> "$ping ms"
+                                else -> "—"
+                            },
+                            color = when {
+                                ping in 1..249 -> colors.success
+                                ping >= 250 -> colors.danger
+                                else -> colors.textDim
+                            },
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border.copy(alpha = 0.6f)))
+                Spacer(Modifier.height(6.dp))
+
+                if (servers.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text(
+                            "هنوز سروری نداری — با دکمه‌ی + یک اشتراک یا لینک اضافه کن.",
+                            color = colors.textDim, fontSize = 12.sp, textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        items(servers, key = { it.id }) { item ->
+                            HomeServerRow(
+                                colors = colors,
+                                server = item,
+                                selected = item.id == selectedId,
+                                liveLatencyMs = if (connected && item.id == selectedId) tunnelLatency else 0,
+                                onClick = onOpenServers
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun HomeServerRow(
+    colors: AppColors,
+    server: VpnServer,
+    selected: Boolean,
+    liveLatencyMs: Int,
+    onClick: () -> Unit
+) {
+    val rawPing = if (liveLatencyMs > 0) liveLatencyMs else server.pingMs
+    val ping = if (rawPing != null && rawPing > 4000) null else rawPing
+    val pingColor = when {
+        ping == null -> colors.textDim
+        ping < 250 -> colors.success
+        else -> colors.danger
+    }
+    val tint = protocolColor(server.protocolLabel, colors)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 6.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.24f)),
+            contentAlignment = Alignment.Center
+        ) {
+            val flag = server.flag
+            if (flag.isNotBlank()) {
+                Text(flag, fontSize = 18.sp)
+            } else {
+                Text(
+                    protocolShort(server.protocolLabel), color = colors.text,
+                    fontSize = 8.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                server.name, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                server.protocolLabel, color = colors.textDim, fontSize = 10.5.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            when {
+                liveLatencyMs > 0 -> "$liveLatencyMs ms"
+                ping == null -> "—"
+                else -> "$ping ms"
+            },
+            color = pingColor, fontSize = 11.sp, fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1667,7 +1826,7 @@ fun fmtTime(sec: Int): String {
     return "%02d:%02d:%02d".format(h, m, s)
 }
 
-// ---- دایره‌ی سرعت‌سنج (همون عنصر شاخص طراحی) ----
+// ---- دکمه‌ی دایره‌ای بزرگ اتصال به سبک Happ ----
 @Composable
 fun ConnectGauge(
     colors: AppColors,
@@ -1679,91 +1838,127 @@ fun ConnectGauge(
     isDark: Boolean,
     onClick: () -> Unit
 ) {
-    val targetAngle = if (connected) {
-        max(-120f, min(120f, 120f - (pingMs / 300f) * 240f))
-    } else -120f
-
     val infinite = rememberInfiniteTransition()
-    val sweepAngle by infinite.animateFloat(
-        initialValue = -120f, targetValue = 120f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse)
+    val spin by infinite.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing))
     )
-    val settledAngle by animateFloatAsState(targetValue = targetAngle, animationSpec = tween(700))
-    val angle = if (connecting) sweepAngle else settledAngle
+    val pulse by infinite.animateFloat(
+        initialValue = 0.55f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse)
+    )
 
-    val indicatorColor = when {
-        connected && dataFlowing -> colors.success
-        connected -> colors.accent
-        !connected -> colors.danger
-        pingMs < 120 -> colors.success
-        pingMs < 280 -> colors.accent
-        else -> colors.danger
+    val ringStart = when {
+        connected -> Color(0xFF4ADE9F)
+        connecting -> Color(0xFFFCD34D)
+        else -> Color(0xFF807EFF)
     }
-
-    val tickColor = if (glass) colors.textDim.copy(alpha = 0.45f) else colors.border
+    val ringEnd = when {
+        connected -> Color(0xFF22B8A6)
+        connecting -> Color(0xFFD98A0B)
+        else -> Color(0xFF4F4FD8)
+    }
+    val discTop = when {
+        connected -> Color(0xFF1D4A46)
+        connecting -> Color(0xFF473617)
+        else -> Color(0xFF34347E)
+    }
+    val discBottom = when {
+        connected -> Color(0xFF182C52)
+        connecting -> Color(0xFF2A2350)
+        else -> Color(0xFF22225A)
+    }
+    val glow = if (connected) colors.success else if (connecting) Color(0xFFFCD34D) else colors.accent
 
     Box(
-        Modifier.size(212.dp).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(190.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2, size.height / 2)
-            val radius = size.minDimension / 2
-            listOf(-120f, -80f, -40f, 0f, 40f, 80f, 120f).forEach { deg ->
-                rotate(degrees = deg, pivot = center) {
-                    drawLine(
-                        color = tickColor,
-                        start = Offset(center.x, center.y - radius + 6.dp.toPx()),
-                        end = Offset(center.x, center.y - radius + 19.dp.toPx()),
-                        strokeWidth = 3.dp.toPx(),
-                        cap = StrokeCap.Round
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val minSide = size.minDimension
+            val outer = minSide * 0.485f
+            // Soft halo around the ring.
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        glow.copy(alpha = 0.30f * pulse),
+                        glow.copy(alpha = 0.10f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = minSide * 0.52f
+                ),
+                radius = minSide * 0.52f,
+                center = center
+            )
+            // Thin decorative outer ring.
+            drawCircle(
+                color = Color.White.copy(alpha = if (isDark) 0.14f else 0.65f),
+                radius = outer,
+                center = center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx())
+            )
+            // Animated sweep arc while connecting.
+            if (connecting) {
+                rotate(degrees = spin, pivot = center) {
+                    drawArc(
+                        color = ringStart,
+                        startAngle = 0f,
+                        sweepAngle = 70f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - outer, center.y - outer),
+                        size = androidx.compose.ui.geometry.Size(outer * 2f, outer * 2f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 2.5.dp.toPx(), cap = StrokeCap.Round
+                        )
                     )
                 }
             }
-            rotate(degrees = angle, pivot = center) {
-                drawLine(
-                    color = indicatorColor,
-                    start = Offset(center.x, center.y - radius + 3.dp.toPx()),
-                    end = Offset(center.x, center.y - radius + 23.dp.toPx()),
-                    strokeWidth = 5.dp.toPx(),
-                    cap = StrokeCap.Round
+            // Thick gradient ring.
+            val ringRadius = minSide * 0.405f
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(ringStart, ringEnd),
+                    start = Offset(center.x - ringRadius, center.y - ringRadius),
+                    end = Offset(center.x + ringRadius, center.y + ringRadius)
+                ),
+                radius = ringRadius,
+                center = center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = minSide * 0.09f)
+            )
+            // Inner disc.
+            val discRadius = minSide * 0.315f
+            drawCircle(
+                brush = Brush.verticalGradient(
+                    colors = listOf(discTop, discBottom),
+                    startY = center.y - discRadius,
+                    endY = center.y + discRadius
+                ),
+                radius = discRadius,
+                center = center
+            )
+            // Power glyph: open arc + vertical stroke.
+            val glyph = Color(0xFFEDEDFF)
+            val rArc = minSide * 0.155f
+            drawArc(
+                color = glyph,
+                startAngle = 120f,
+                sweepAngle = 300f,
+                useCenter = false,
+                topLeft = Offset(center.x - rArc, center.y - rArc + minSide * 0.015f),
+                size = androidx.compose.ui.geometry.Size(rArc * 2f, rArc * 2f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = minSide * 0.042f, cap = StrokeCap.Round
                 )
-            }
-        }
-        Box(
-            Modifier.size(176.dp).panel(colors, glass, isDark, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    when {
-                        connecting -> "در حال اتصال…"
-                        connected && !dataFlowing -> "متصل — بدون داده"
-                        connected -> "متصل شدید"
-                        else -> "برای اتصال ضربه بزنید"
-                    },
-                    color = colors.textDim, fontSize = 12.sp, textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    when {
-                        connected && dataFlowing && pingMs > 0 -> "$pingMs ms"
-                        connected && !dataFlowing -> "…"
-                        connecting -> "···"
-                        else -> "—"
-                    },
-                    color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    when {
-                        connected && !dataFlowing -> "بدون داده"
-                        connected -> "آماده"
-                        else -> "آماده‌ی اتصال"
-                    },
-                    color = colors.textDim, fontSize = 10.5.sp
-                )
-            }
+            )
+            drawLine(
+                color = glyph,
+                start = Offset(center.x, center.y - minSide * 0.185f),
+                end = Offset(center.x, center.y - minSide * 0.015f),
+                strokeWidth = minSide * 0.042f,
+                cap = StrokeCap.Round
+            )
         }
     }
 }
@@ -1799,76 +1994,86 @@ fun ServersScreen(
     val liveLatency = VpnStatus.tunnelLatencyMs.value
 
     GlassBackground(isDark = isDark, enabled = glass) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        // نوار بالا به سبک v2rayNG: QR / افزودن / بروزرسانی
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("کانفیگ‌ها", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            IconAction(colors, Icons.Filled.Bolt, "اتصال هوشمند", tint = colors.accent) { onSmartConnect() }
-            IconAction(colors, Icons.Filled.QrCodeScanner, "اسکن QR") { onScanQr() }
-            IconAction(colors, Icons.Filled.Add, "افزودن کانفیگ") { onImport() }
-            IconAction(
-                colors,
-                Icons.Filled.Refresh,
-                "بروزرسانی اشتراک",
-                tint = if (refreshing) colors.accent else colors.textDim
-            ) { if (!refreshing) onRefresh() }
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (profiles.size > 1) "$total کانفیگ در ${profiles.size} پروفایل"
-                else "$total کانفیگ",
-                color = colors.textDim, fontSize = 11.5.sp
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (refreshing) "در حال بروزرسانی…" else "تست پینگ همه",
-                color = colors.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { if (!refreshing) onTestPings() }
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-
-        LazyColumn(Modifier.fillMaxWidth()) {
-            profiles.forEach { profile ->
-                val collapsed = profile.id in collapsedProfileIds
-                item(key = "profile-${profile.id}") {
-                    ProfileGroupHeader(
-                        colors = colors,
-                        glass = glass,
-                        isDark = isDark,
-                        profile = profile,
-                        active = profile.id == activeProfileId,
-                        expanded = !collapsed,
-                        refreshing = refreshing && refreshingProfileId == profile.id,
-                        refreshBusy = refreshing,
-                        onToggle = { onToggleProfile(profile.id) },
-                        onSwitch = { onSwitchProfile(profile.id) },
-                        onRefresh = { onRefreshProfile(profile.id) },
-                        onShare = { onShareProfile(profile.id) }
-                    )
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp)) {
+            // Minimal top bar like the Happ main screen.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    IconAction(colors, Icons.Filled.Bolt, "اتصال هوشمند", tint = colors.accent) { onSmartConnect() }
                 }
-                if (!collapsed) {
-                    items(profile.servers, key = { "${profile.id}-${it.id}" }) { server ->
-                        ServerCard(
-                            colors = colors,
-                            glass = glass,
-                            isDark = isDark,
-                            server = server,
-                            selected = profile.id == activeProfileId && server.id == selectedId,
-                            liveLatencyMs = if (liveConnected && profile.id == activeProfileId && server.id == selectedId) liveLatency else 0,
-                            onClick = { onSelect(profile.id, server.id) },
-                            onShare = { onShareServer(server) },
-                            onEdit = { onEditServer(server) },
-                            onDelete = { onDeleteServer(profile.id, server.id) }
-                        )
+                Text("سرورها", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(colors, Icons.Filled.QrCodeScanner, "اسکن QR") { onScanQr() }
+                    IconAction(colors, Icons.Filled.Add, "افزودن کانفیگ", tint = colors.text) { onImport() }
+                    IconAction(
+                        colors,
+                        Icons.Filled.Refresh,
+                        "بروزرسانی اشتراک",
+                        tint = if (refreshing) colors.accent else colors.textDim
+                    ) { if (!refreshing) onRefresh() }
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (profiles.size > 1) "$total کانفیگ در ${profiles.size} پروفایل" else "$total کانفیگ",
+                    color = colors.textDim, fontSize = 11.5.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (refreshing) "در حال بروزرسانی…" else "تست پینگ همه",
+                    color = colors.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { if (!refreshing) onTestPings() }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .panel(colors, glass, isDark, RoundedCornerShape(26.dp), solid = colors.surface)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    profiles.forEach { profile ->
+                        val collapsed = profile.id in collapsedProfileIds
+                        item(key = "profile-${profile.id}") {
+                            ProfileGroupHeader(
+                                colors = colors,
+                                glass = glass,
+                                isDark = isDark,
+                                profile = profile,
+                                active = profile.id == activeProfileId,
+                                expanded = !collapsed,
+                                refreshing = refreshing && refreshingProfileId == profile.id,
+                                refreshBusy = refreshing,
+                                onToggle = { onToggleProfile(profile.id) },
+                                onSwitch = { onSwitchProfile(profile.id) },
+                                onRefresh = { onRefreshProfile(profile.id) },
+                                onShare = { onShareProfile(profile.id) }
+                            )
+                        }
+                        if (!collapsed) {
+                            items(profile.servers, key = { "${profile.id}-${it.id}" }) { server ->
+                                ServerCard(
+                                    colors = colors,
+                                    glass = glass,
+                                    isDark = isDark,
+                                    server = server,
+                                    selected = profile.id == activeProfileId && server.id == selectedId,
+                                    liveLatencyMs = if (liveConnected && profile.id == activeProfileId && server.id == selectedId) liveLatency else 0,
+                                    onClick = { onSelect(profile.id, server.id) },
+                                    onShare = { onShareServer(server) },
+                                    onEdit = { onEditServer(server) },
+                                    onDelete = { onDeleteServer(profile.id, server.id) }
+                                )
+                            }
+                        }
+                        item(key = "gap-${profile.id}") { Spacer(Modifier.height(4.dp)) }
                     }
                 }
-                item(key = "gap-${profile.id}") { Spacer(Modifier.height(10.dp)) }
             }
         }
-    }
     }
 }
 
@@ -1906,24 +2111,27 @@ fun ProfileGroupHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 4.dp)
-            .panel(colors, glass, isDark, RoundedCornerShape(14.dp), solid = colors.surface2)
+            .padding(top = 4.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onSwitch() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.width(4.dp).height(26.dp).clip(RoundedCornerShape(2.dp))
-                .background(if (active) colors.accent else colors.border)
+        Icon(
+            if (expanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+            contentDescription = if (expanded) "بستن سرورهای این پروفایل" else "باز کردن سرورهای این پروفایل",
+            tint = if (active) colors.accent else colors.textDim,
+            modifier = Modifier.size(20.dp).clickable { onToggle() }
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 profile.name + (if (active) "  ✓" else ""),
                 color = if (active) colors.accent else colors.text,
-                fontSize = 13.5.sp, fontWeight = FontWeight.Bold
+                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Text("${profile.servers.size} سرور", color = colors.textDim, fontSize = 10.5.sp)
+            Text("${profile.servers.size} سرور", color = colors.textDim, fontSize = 10.sp)
         }
         IconAction(
             colors,
@@ -1931,13 +2139,7 @@ fun ProfileGroupHeader(
             "بروزرسانی این پروفایل",
             tint = if (refreshing) colors.accent else colors.textDim
         ) { if (!refreshBusy) onRefresh() }
-        IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.accent) { onShare() }
-        IconAction(
-            colors,
-            if (expanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
-            if (expanded) "بستن سرورهای این پروفایل" else "باز کردن سرورهای این پروفایل",
-            tint = colors.textDim
-        ) { onToggle() }
+        IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.textDim) { onShare() }
     }
 }
 
@@ -1961,71 +2163,84 @@ fun ServerCard(
     val ping = if (rawPing != null && rawPing > 4000) null else rawPing
     val pingColor = when {
         isLocal -> colors.accent
-        ping == null -> colors.danger
-        ping < 120 -> colors.accent
-        ping < 250 -> colors.accent
+        ping == null -> colors.textDim
+        ping < 250 -> colors.success
         else -> colors.danger
     }
+    val tint = protocolColor(server.protocolLabel, colors)
 
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .panel(colors, glass, isDark, RoundedCornerShape(14.dp), solid = if (selected) colors.surface2 else colors.surface)
-            .then(if (selected) Modifier.border(1.dp, colors.accent, RoundedCornerShape(14.dp)) else Modifier)
+            .padding(vertical = 1.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
             .clickable { onClick() }
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 6.dp, vertical = 8.dp)
     ) {
-        Box(
-            Modifier.width(44.dp).height(48.dp).clip(RoundedCornerShape(10.dp))
-                .background(protocolColor(server.protocolLabel, colors)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                protocolShort(server.protocolLabel),
-                color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                server.name, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                hostOf(server), color = colors.textDim, fontSize = 10.5.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(5.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.clip(RoundedCornerShape(7.dp)).background(pingColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.24f)),
+                contentAlignment = Alignment.Center
             ) {
+                val flag = server.flag
+                if (flag.isNotBlank()) {
+                    Text(flag, fontSize = 18.sp)
+                } else {
+                    Text(
+                        protocolShort(server.protocolLabel), color = colors.text,
+                        fontSize = 8.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    when {
-                        live -> "$liveLatencyMs ms"
-                        isLocal -> "Local"
-                        ping == null -> "Timeout"
-                        else -> "$ping ms"
-                    },
-                    color = pingColor, fontSize = 9.5.sp, fontWeight = FontWeight.Bold
+                    server.name, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${protocolShort(server.protocolLabel)} · $host",
+                    color = colors.textDim, fontSize = 10.5.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
+            Text(
+                when {
+                    live -> "$liveLatencyMs ms"
+                    isLocal -> "Local"
+                    ping == null -> "—"
+                    else -> "$ping ms"
+                },
+                color = pingColor, fontSize = 11.sp, fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                Icons.Filled.KeyboardArrowRight, contentDescription = null,
+                tint = colors.textDim, modifier = Modifier.size(20.dp)
+            )
         }
-        IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری", tint = colors.accent) { onShare() }
-        IconAction(colors, Icons.Filled.Edit, "ویرایش سرور", tint = colors.accent) { onEdit() }
-        IconAction(colors, Icons.Filled.Delete, "حذف", tint = colors.danger) { onDelete() }
+        if (selected) {
+            Spacer(Modifier.height(2.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری", tint = colors.textDim) { onShare() }
+                IconAction(colors, Icons.Filled.Edit, "ویرایش سرور", tint = colors.textDim) { onEdit() }
+                IconAction(colors, Icons.Filled.Delete, "حذف", tint = colors.danger) { onDelete() }
+            }
+        }
     }
 }
 
 fun protocolColor(label: String, colors: AppColors): Color = when {
     label.startsWith("VLESS", true) -> colors.accent
-    label.startsWith("VMess", true) -> colors.accent
+    label.startsWith("VMess", true) -> Color(0xFF4F8EF7)
     label.startsWith("Trojan", true) -> colors.danger
-    label.startsWith("Shadowsocks", true) || label.startsWith("SS", true) -> Color(0xFF7C6CF0)
+    label.startsWith("Shadowsocks", true) || label.startsWith("SS", true) -> Color(0xFF8B7CF6)
     else -> colors.textDim
 }
 
@@ -2056,11 +2271,21 @@ fun ConnectBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .panel(colors, glass, isDark, RoundedCornerShape(18.dp), solid = colors.surface)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .panel(colors, glass, isDark, RoundedCornerShape(22.dp), solid = colors.surface)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            Modifier.size(8.dp).clip(CircleShape).background(
+                when {
+                    connecting -> colors.accent
+                    connected -> colors.success
+                    else -> colors.textDim.copy(alpha = 0.6f)
+                }
+            )
+        )
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 when {
@@ -2070,29 +2295,30 @@ fun ConnectBar(
                 },
                 color = when {
                     connecting -> colors.accent
-                    connected -> colors.accent
+                    connected -> colors.success
                     else -> colors.textDim
                 },
                 fontSize = 12.sp, fontWeight = FontWeight.Bold
             )
+            Spacer(Modifier.height(1.dp))
             Text(
                 serverName ?: "سروری انتخاب نشده",
                 color = colors.text, fontSize = 11.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        IconAction(colors, Icons.Filled.Refresh, "پینگ مجدد", tint = colors.accent) { onPing() }
+        IconAction(colors, Icons.Filled.Refresh, "پینگ مجدد", tint = colors.textDim) { onPing() }
         Spacer(Modifier.width(4.dp))
         Box(
             Modifier
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(if (connected || connecting) colors.danger else colors.accent)
                 .clickable { onToggle() }
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .padding(horizontal = 22.dp, vertical = 10.dp)
         ) {
             Text(
                 if (connected || connecting) "قطع" else "اتصال",
-                color = if (connected || connecting) Color.White else Color(0xFF1A1300),
+                color = Color.White,
                 fontSize = 13.sp, fontWeight = FontWeight.Bold
             )
         }
@@ -2100,6 +2326,40 @@ fun ConnectBar(
 }
 
 // ==================== Settings ====================
+@Composable
+private fun SettingsSectionLabel(colors: AppColors, text: String) {
+    Text(
+        text,
+        color = colors.textDim,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 6.dp, top = 16.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun SettingsGroup(colors: AppColors, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border.copy(alpha = 0.7f), RoundedCornerShape(20.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun SettingsDivider(colors: AppColors) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp)
+            .height(1.dp)
+            .background(colors.border.copy(alpha = 0.45f))
+    )
+}
+
 @Composable
 fun SettingsScreen(
     colors: AppColors,
@@ -2138,205 +2398,223 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showLanguageDialog by remember { mutableStateOf(false) }
     GlassBackground(isDark = isDark, enabled = glass) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("تنظیمات", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
-
-        SettingRow(colors, "حالت تاریک", "رابط کاربری با نور کم", isDark, onToggleDark)
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(colors.surface, RoundedCornerShape(14.dp))
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-                .clickable { showLanguageDialog = true }
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("زبان / Language", color = colors.text, fontSize = 13.5.sp)
-                Text("App language", color = colors.textDim, fontSize = 11.sp)
-            }
-            Text(language.nativeName, color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-        }
-        if (showLanguageDialog) {
-            LanguageDialog(
-                colors = colors,
-                current = language,
-                onSelect = onLanguageChange,
-                onDismiss = { showLanguageDialog = false }
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        SettingRow(colors, "تم شیشه‌ای", "ظاهر شیشه‌ای در همه‌ی صفحه‌ها", glass, onToggleGlass)
-        Spacer(Modifier.height(10.dp))
-        SettingRow(colors, "اتصال خودکار در بوت", "بعد از روشن شدن گوشی خودکار وصل شود", autoConnect, onToggleAutoConnect)
-        Spacer(Modifier.height(10.dp))
-        SettingRow(
-            colors,
-            "اتصال هوشمند (بهترین سرور)",
-            "دکمه‌ی ⚡ سریع‌ترین را وصل می‌کند؛ در صورت قطعی خودکار سوئیچ می‌شود",
-            smartConnect,
-            onToggleSmartConnect
-        )
-        Spacer(Modifier.height(10.dp))
-        SettingRow(
-            colors,
-            "آقای شبکه (دستیار هوشمند اتوماتیک)",
-            "در صورت قطعی، بهترین سرور جایگزین را انتخاب می‌کند و با اعلان خبرت می‌کند",
-            mrNetwork,
-            onToggleMrNetwork
-        )
-        Spacer(Modifier.height(10.dp))
-        SettingRow(
-            colors,
-            "انتخاب هوشمند پروتکل",
-            "ترکیب‌های پروتکل (فانگرپرینت/Mux/Flow/TFO) تست و بهترین روی اتصال اعمال می‌شود؛ در صورت خطا به کانفیگ اصلی برمی‌گردد",
-            smartProtocol,
-            onToggleSmartProtocol
-        )
-        if (smartProtocol) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(
-                    colors,
-                    if (tuningProtocol) "در حال تست…" else "تست مجدد پروتکل‌ها",
-                    onClick = { if (!tuningProtocol) onRunProtocolTune() },
-                    modifier = Modifier.weight(1f)
-                )
-                PrimaryButton(
-                    colors,
-                    "تشخیص UDP/QUIC",
-                    onClick = { onProbeUdpTunnel() },
-                    modifier = Modifier.weight(1f)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp)) {
+            // Minimal top bar like Happ settings.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("تنظیمات", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "v${UpdateManager.currentVersion(context)}",
+                    color = colors.textDim, fontSize = 11.sp,
+                    modifier = Modifier
+                        .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "تست پروتکل برای سرور انتخابی ترکیب‌های امن را در هسته‌ی موقت امتحان می‌کند و برنده را ذخیره می‌کند؛ تشخیص UDP نشان می‌دهد ترافیک یوتیوب/اینستاگرام از تونلِ فعال رد می‌شود یا نه.",
-                color = colors.textDim, fontSize = 10.sp
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        SettingRow(colors, "قطع اتصال هنگام قفل صفحه", "با خاموش شدن صفحه، VPN قطع شود", disconnectOnLock, onToggleDisconnectOnLock)
-        Spacer(Modifier.height(10.dp))
-        SettingRow(colors, "اشتراک VPN روی هات‌اسپات", "پروکسی محلی برای دستگاه‌های هات‌اسپات", hotspotShare, onToggleHotspotShare)
-        if (hotspotShare) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "دستگاه‌های متصل باید در تنظیمات وای‌فای، پروکسی «دستی» را روی IP هات‌اسپات این گوشی و پورت 10809 بگذارند.",
-                color = colors.textDim, fontSize = 10.5.sp
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "راهنمای کامل اتصال دستگاه‌ها",
-            color = colors.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.clickable { onShowHotspotInfo() }.padding(vertical = 6.dp)
-        )
 
-        // به‌روزرسانی از GitHub
-        Spacer(Modifier.height(16.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(colors.surface, RoundedCornerShape(14.dp))
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-                .padding(14.dp)
-        ) {
-            Text("به‌روزرسانی برنامه", color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "نسخه فعلی: ${UpdateManager.currentVersion(context)}",
-                color = colors.textDim, fontSize = 11.sp
-            )
-            Spacer(Modifier.height(10.dp))
-            val (label, enabled) = when (val st = updateState) {
-                is UpdateUiState.Checking -> "در حال بررسی…" to false
-                is UpdateUiState.Available -> "دانلود و نصب ${st.info.version}" to true
-                is UpdateUiState.Downloading -> "در حال دانلود… ${st.percent}%" to false
-                is UpdateUiState.Error -> "تلاش دوباره" to true
-                else -> "بررسی به‌روزرسانی" to true
-            }
-            PrimaryButton(colors, label, onClick = { if (enabled) onUpdateClick() })
-            val err = updateState
-            if (err is UpdateUiState.Error) {
-                Spacer(Modifier.height(6.dp))
-                Text(err.message, color = colors.danger, fontSize = 10.5.sp)
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Text("پروفایل‌ها", color = colors.textDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        if (profiles.isEmpty()) {
-            Text("هنوز پروفایلی نداری.", color = colors.textDim, fontSize = 12.sp)
-        } else {
-            profiles.forEach { p ->
+            SettingsSectionLabel(colors, "عمومی")
+            SettingsGroup(colors) {
+                SettingRow(colors, "حالت تاریک", "رابط کاربری با نور کم", isDark, onToggleDark)
+                SettingsDivider(colors)
+                SettingRow(colors, "تم شیشه‌ای", "ظاهر شیشه‌ای در همه‌ی صفحه‌ها", glass, onToggleGlass)
+                SettingsDivider(colors)
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .background(colors.surface, RoundedCornerShape(14.dp))
-                        .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-                        .padding(14.dp),
+                        .clickable { showLanguageDialog = true }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.weight(1f).clickable { onSwitchProfile(p.id) }) {
+                    Column(Modifier.weight(1f)) {
+                        Text("زبان / Language", color = colors.text, fontSize = 13.5.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text("App language", color = colors.textDim, fontSize = 11.sp)
+                    }
+                    Text(language.nativeName, color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (showLanguageDialog) {
+                LanguageDialog(
+                    colors = colors,
+                    current = language,
+                    onSelect = onLanguageChange,
+                    onDismiss = { showLanguageDialog = false }
+                )
+            }
+
+            SettingsSectionLabel(colors, "اتصال")
+            SettingsGroup(colors) {
+                SettingRow(colors, "اتصال خودکار در بوت", "بعد از روشن شدن گوشی خودکار وصل شود", autoConnect, onToggleAutoConnect)
+                SettingsDivider(colors)
+                SettingRow(
+                    colors,
+                    "اتصال هوشمند (بهترین سرور)",
+                    "دکمه‌ی ⚡ سریع‌ترین را وصل می‌کند؛ در صورت قطعی خودکار سوئیچ می‌شود",
+                    smartConnect,
+                    onToggleSmartConnect
+                )
+                SettingsDivider(colors)
+                SettingRow(
+                    colors,
+                    "آقای شبکه (دستیار هوشمند اتوماتیک)",
+                    "در صورت قطعی، بهترین سرور جایگزین را انتخاب می‌کند و با اعلان خبرت می‌کند",
+                    mrNetwork,
+                    onToggleMrNetwork
+                )
+                SettingsDivider(colors)
+                SettingRow(
+                    colors,
+                    "انتخاب هوشمند پروتکل",
+                    "ترکیب‌های پروتکل (فانگرپرینت/Mux/Flow/TFO) تست و بهترین روی اتصال اعمال می‌شود؛ در صورت خطا به کانفیگ اصلی برمی‌گردد",
+                    smartProtocol,
+                    onToggleSmartProtocol
+                )
+                if (smartProtocol) {
+                    SettingsDivider(colors)
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton(
+                                colors,
+                                if (tuningProtocol) "در حال تست…" else "تست مجدد پروتکل‌ها",
+                                onClick = { if (!tuningProtocol) onRunProtocolTune() },
+                                modifier = Modifier.weight(1f)
+                            )
+                            PrimaryButton(
+                                colors,
+                                "تشخیص UDP/QUIC",
+                                onClick = { onProbeUdpTunnel() },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            p.name + (if (p.id == activeProfileId) "  ✓" else ""),
-                            color = if (p.id == activeProfileId) colors.accent else colors.text,
-                            fontSize = 13.5.sp, fontWeight = FontWeight.Medium
+                            "تست پروتکل برای سرور انتخابی ترکیب‌های امن را در هسته‌ی موقت امتحان می‌کند و برنده را ذخیره می‌کند؛ تشخیص UDP نشان می‌دهد ترافیک یوتیوب/اینستاگرام از تونلِ فعال رد می‌شود یا نه.",
+                            color = colors.textDim, fontSize = 10.sp
                         )
-                        Spacer(Modifier.height(3.dp))
-                        Text("${p.servers.size} سرور", color = colors.textDim, fontSize = 11.sp)
                     }
-                    IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.accent) {
-                        onShareProfile(p.id)
+                }
+                SettingsDivider(colors)
+                SettingRow(colors, "قطع اتصال هنگام قفل صفحه", "با خاموش شدن صفحه، VPN قطع شود", disconnectOnLock, onToggleDisconnectOnLock)
+                SettingsDivider(colors)
+                SettingRow(colors, "اشتراک VPN روی هات‌اسپات", "پروکسی محلی برای دستگاه‌های هات‌اسپات", hotspotShare, onToggleHotspotShare)
+                if (hotspotShare) {
+                    SettingsDivider(colors)
+                    Text(
+                        "دستگاه‌های متصل باید در تنظیمات وای‌فای، پروکسی «دستی» را روی IP هات‌اسپات این گوشی و پورت 10809 بگذارند.",
+                        color = colors.textDim, fontSize = 10.5.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+                SettingsDivider(colors)
+                Text(
+                    "راهنمای کامل اتصال دستگاه‌ها",
+                    color = colors.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onShowHotspotInfo() }
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                )
+            }
+
+            SettingsSectionLabel(colors, "به‌روزرسانی")
+            SettingsGroup(colors) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text("به‌روزرسانی برنامه", color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "نسخه فعلی: ${UpdateManager.currentVersion(context)}",
+                        color = colors.textDim, fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    val (label, enabled) = when (val st = updateState) {
+                        is UpdateUiState.Checking -> "در حال بررسی…" to false
+                        is UpdateUiState.Available -> "دانلود و نصب ${st.info.version}" to true
+                        is UpdateUiState.Downloading -> "در حال دانلود… ${st.percent}%" to false
+                        is UpdateUiState.Error -> "تلاش دوباره" to true
+                        else -> "بررسی به‌روزرسانی" to true
                     }
-                    IconAction(colors, Icons.Filled.Delete, "حذف پروفایل", tint = colors.danger) {
-                        onDeleteProfile(p.id)
+                    PrimaryButton(colors, label, onClick = { if (enabled) onUpdateClick() })
+                    val err = updateState
+                    if (err is UpdateUiState.Error) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(err.message, color = colors.danger, fontSize = 10.5.sp)
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(24.dp))
-        Text("درباره", color = colors.textDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        AboutRow(colors, "نسخه برنامه", UpdateManager.currentVersion(context))
-        AboutRow(colors, "هسته اتصال", "Xray-core")
-        AboutRow(colors, "توسعه‌دهنده", "A-z-exe (Amirhosseinzarei)")
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SchnellVPN")))
-                },
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("ارتباط با پشتیبانی", color = colors.textDim, fontSize = 12.5.sp)
-            Text("t.me/SchnellVPN", color = colors.accent, fontSize = 12.5.sp)
-        }
+            SettingsSectionLabel(colors, "پروفایل‌ها")
+            SettingsGroup(colors) {
+                if (profiles.isEmpty()) {
+                    Text(
+                        "هنوز پروفایلی نداری.",
+                        color = colors.textDim, fontSize = 12.sp,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                } else {
+                    profiles.forEachIndexed { index, p ->
+                        if (index > 0) SettingsDivider(colors)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f).clickable { onSwitchProfile(p.id) }.padding(vertical = 4.dp)) {
+                                Text(
+                                    p.name + (if (p.id == activeProfileId) "  ✓" else ""),
+                                    color = if (p.id == activeProfileId) colors.accent else colors.text,
+                                    fontSize = 13.5.sp, fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text("${p.servers.size} سرور", color = colors.textDim, fontSize = 11.sp)
+                            }
+                            IconAction(colors, Icons.Filled.Share, "اشتراک‌گذاری پروفایل", tint = colors.textDim) {
+                                onShareProfile(p.id)
+                            }
+                            IconAction(colors, Icons.Filled.Delete, "حذف پروفایل", tint = colors.danger) {
+                                onDeleteProfile(p.id)
+                            }
+                        }
+                    }
+                }
+            }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .clickable { onOpenDebug() },
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("🔧 Diagnostics", color = colors.textDim, fontSize = 12.5.sp)
-            Text("گزارش دیباگ", color = colors.accent, fontSize = 12.5.sp)
-        }
+            SettingsSectionLabel(colors, "درباره")
+            SettingsGroup(colors) {
+                AboutRow(colors, "نسخه برنامه", UpdateManager.currentVersion(context))
+                SettingsDivider(colors)
+                AboutRow(colors, "هسته اتصال", "Xray-core")
+                SettingsDivider(colors)
+                AboutRow(colors, "توسعه‌دهنده", "A-z-exe (Amirhosseinzarei)")
+                SettingsDivider(colors)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SchnellVPN")))
+                        }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("ارتباط با پشتیبانی", color = colors.textDim, fontSize = 12.5.sp)
+                    Text("t.me/SchnellVPN", color = colors.accent, fontSize = 12.5.sp)
+                }
+                SettingsDivider(colors)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenDebug() }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("🔧 Diagnostics", color = colors.textDim, fontSize = 12.5.sp)
+                    Text("گزارش دیباگ", color = colors.accent, fontSize = 12.5.sp)
+                }
+            }
 
-        Spacer(Modifier.height(24.dp))
-        DangerButton(colors, "خروج از حساب", onClick = onLogout)
-    }
+            Spacer(Modifier.height(20.dp))
+            DangerButton(colors, "خروج از حساب", onClick = onLogout)
+            Spacer(Modifier.height(10.dp))
+        }
     }
 }
 
@@ -2345,28 +2623,28 @@ fun SettingRow(colors: AppColors, title: String, subtitle: String, value: Boolea
     Row(
         Modifier
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(14.dp))
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-            .padding(14.dp),
+            .clickable { onToggle() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(title, color = colors.text, fontSize = 13.5.sp)
+            Spacer(Modifier.height(2.dp))
             Text(subtitle, color = colors.textDim, fontSize = 11.sp)
         }
         Box(
             Modifier
-                .size(width = 42.dp, height = 24.dp)
+                .size(width = 44.dp, height = 26.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (value) colors.accent.copy(alpha = 0.3f) else colors.surface2)
+                .background(if (value) colors.accent else colors.surface2)
                 .border(1.dp, if (value) colors.accent else colors.border, RoundedCornerShape(14.dp))
-                .clickable { onToggle() },
+                .padding(2.dp),
             contentAlignment = if (value) Alignment.CenterEnd else Alignment.CenterStart
         ) {
             Box(
-                Modifier.padding(2.dp).size(18.dp).clip(CircleShape)
-                    .background(if (value) colors.accent else colors.textDim)
+                Modifier.size(20.dp).clip(CircleShape)
+                    .background(if (value) Color.White else colors.textDim)
             )
         }
     }
@@ -2374,7 +2652,10 @@ fun SettingRow(colors: AppColors, title: String, subtitle: String, value: Boolea
 
 @Composable
 fun AboutRow(colors: AppColors, label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
         Text(label, color = colors.textDim, fontSize = 12.5.sp)
         Text(value, color = colors.text, fontSize = 12.5.sp)
     }
@@ -2410,7 +2691,7 @@ fun PrimaryButton(colors: AppColors, text: String, onClick: () -> Unit, modifier
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center
-    ) { Text(text, color = Color(0xFF1A1300), fontSize = 14.5.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
@@ -2444,8 +2725,8 @@ fun BottomNav(colors: AppColors, current: Tab, onSelect: (Tab) -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(colors.surface)
-            .border(1.dp, colors.border)
-            .padding(vertical = 12.dp),
+            .border(1.dp, colors.border.copy(alpha = 0.7f))
+            .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         NavItem(colors, "خانه", current == Tab.HOME) { onSelect(Tab.HOME) }
@@ -2457,13 +2738,20 @@ fun BottomNav(colors: AppColors, current: Tab, onSelect: (Tab) -> Unit) {
 
 @Composable
 fun NavItem(colors: AppColors, label: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (active) colors.accent else colors.textDim,
-        fontSize = 12.sp,
-        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp)
-    )
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) colors.accent.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 5.dp)
+    ) {
+        Text(
+            label,
+            color = if (active) colors.accent else colors.textDim,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+        )
+    }
 }
 
 /** نوار انتخاب پروفایل (پروفایل ۱، ۲، ۳ …) */
@@ -2482,7 +2770,7 @@ fun ProfileChips(
             val active = p.id == activeId
             Box(
                 Modifier
-                    .background(colors.surface2, RoundedCornerShape(12.dp))
+                    .background(if (active) colors.accent.copy(alpha = 0.20f) else colors.surface2, RoundedCornerShape(12.dp))
                     .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(12.dp))
                     .clickable { onSelect(p.id) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)

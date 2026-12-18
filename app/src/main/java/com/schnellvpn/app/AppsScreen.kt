@@ -252,7 +252,7 @@ private fun AppRow(
             contentAlignment = Alignment.Center
         ) {
             if (checked) {
-                Text("✓", color = Color(0xFF1A1300), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
