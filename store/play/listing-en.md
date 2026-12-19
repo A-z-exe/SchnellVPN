@@ -25,7 +25,7 @@ No account, no email, no ads, no analytics. The app does not collect browsing hi
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
 
-## What's new (1.7.23)
+## What's new (1.7.24)
 • Fresh Happ-style interface with an indigo backdrop, one large circular power button and a rounded server sheet
 • Grouped settings cards with violet switches
 • Updates delivered through Google Play
