@@ -26,6 +26,11 @@
     <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>{{DESCRIPTION}}</Description>
+    <!-- The app configures the Windows system proxy (HKCU Internet Settings);
+         without disabling virtualization those writes would land in the
+         package's private copy and the system proxy would not change. -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
 
   <Dependencies>
@@ -58,18 +63,7 @@
   <Capabilities>
     <!-- Full-trust desktop bridge app (PyInstaller/PySide6). -->
     <rescap:Capability Name="runFullTrust" />
+    <!-- Required for the write-virtualization opt-out above (system proxy). -->
+    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
-
-  <Extensions>
-    <!-- The app configures the Windows system proxy (HKCU Internet Settings)
-         and keeps its data next to the portable build; without disabling
-         virtualization those writes would land in the package's private copy
-         and the system proxy would not change. -->
-    <desktop6:Extension Category="windows.fileSystemWriteVirtualization">
-      <desktop6:FileSystemWriteVirtualization Disabled="true" />
-    </desktop6:Extension>
-    <desktop6:Extension Category="windows.registryWriteVirtualization">
-      <desktop6:RegistryWriteVirtualization Disabled="true" />
-    </desktop6:Extension>
-  </Extensions>
 </Package>
