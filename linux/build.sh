@@ -7,6 +7,11 @@ cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
 PYTHON="${PYTHON:-python3}"
 XRAY_VERSION="${XRAY_VERSION:-v26.12.22}"
+if [ "$XRAY_VERSION" = "latest" ]; then
+    XRAY_URL="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip"
+else
+    XRAY_URL="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-64.zip"
+fi
 
 VERSION="$("$PYTHON" -c "import sys; sys.path.insert(0, '$ROOT'); import schnellvpn; print(schnellvpn.__version__)")"
 echo "SchnellVPN $VERSION"
@@ -14,8 +19,7 @@ echo "SchnellVPN $VERSION"
 if [ ! -x vendor/xray-linux/xray ]; then
     echo "Fetching Xray (linux-64, ${XRAY_VERSION})..."
     mkdir -p vendor/xray-linux
-    curl -fL -o /tmp/Xray-linux-64.zip \
-        "https://github.com/XTLS/Xray-core/releases/${XRAY_VERSION}/download/Xray-linux-64.zip"
+    curl -fL -o /tmp/Xray-linux-64.zip "$XRAY_URL"
     unzip -o -q /tmp/Xray-linux-64.zip -d vendor/xray-linux
     chmod +x vendor/xray-linux/xray
 fi

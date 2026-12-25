@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-7-29-2026",
+      "id": "update-to-1-7-30-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -10,17 +10,17 @@
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.28",
+      "max_version": "1.7.29",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۹",
-        "en": "Update to version 1.7.29",
-        "de": "Update auf Version 1.7.29"
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۳۰",
+        "en": "Update to version 1.7.30",
+        "de": "Update auf Version 1.7.30"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۷.۲۹ خطای «Failed to start» هستهٔ Xray 26.12 را رفع می‌کند: کانفیگ‌های ویندوز و لینوکس حالا قالب flat جدید Xray را برای VLESS، VMess، Trojan و Shadowsocks می‌سازند و دیگر از vnext/servers قدیمی و mux حذف‌شده استفاده نمی‌کنند. اگر نسخهٔ ۱.۷.۲۷/۱.۷.۲۸ را نصب کرده‌اید، این نسخه را نصب کنید تا اتصال دوباره کار کند.",
-        "en": "Version 1.7.29 fixes the Xray 26.12 \"Failed to start\" core error: Windows and Linux configs now emit Xray's new flat outbound format for VLESS, VMess, Trojan and Shadowsocks instead of the removed vnext/servers wrappers and legacy mux. If you installed 1.7.27 or 1.7.28, update to this release so connecting works again.",
-        "de": "Version 1.7.29 behebt den Xray-26.12-Fehler \"Failed to start\": Windows- und Linux-Konfigs verwenden jetzt das neue flache Outbound-Format für VLESS, VMess, Trojan und Shadowsocks statt der entfernten vnext/servers-Wrapper und des alten mux. Nach 1.7.27/1.7.28 bitte auf diese Version aktualisieren, damit die Verbindung wieder funktioniert."
+        "fa": "نسخهٔ ۱.۷.۳۰ همان رفع خطای «Failed to start» هستهٔ Xray 26.12 (قالب flat برای VLESS، VMess، Trojan و Shadowsocks) را دارد و بسته‌بندی لینوکس را هم اصلاح می‌کند تا دانلود هستهٔ پین‌شده درست انجام شود. اگر نسخهٔ ۱.۷.۲۷/۱.۷.۲۸ را نصب کرده‌اید، این نسخه را نصب کنید تا اتصال دوباره کار کند.",
+        "en": "Version 1.7.30 keeps the Xray 26.12 \"Failed to start\" fix (flat outbound format for VLESS, VMess, Trojan and Shadowsocks) and also fixes Linux packaging so the pinned core download works. If you installed 1.7.27 or 1.7.28, update to this release so connecting works again.",
+        "de": "Version 1.7.30 enthält weiterhin die Korrektur des Xray-26.12-Fehlers \"Failed to start\" (flaches Outbound-Format für VLESS, VMess, Trojan und Shadowsocks) und behebt zusätzlich das Linux-Packaging, damit der Download der gepinnten Core-Version funktioniert. Nach 1.7.27/1.7.28 bitte auf diese Version aktualisieren."
       }
     },
     {
