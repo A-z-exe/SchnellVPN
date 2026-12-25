@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-7-27-2026",
+      "id": "update-to-1-7-28-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -10,17 +10,17 @@
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.26",
+      "max_version": "1.7.27",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۷",
-        "en": "Update to version 1.7.27",
-        "de": "Update auf Version 1.7.27"
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۸",
+        "en": "Update to version 1.7.28",
+        "de": "Update auf Version 1.7.28"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۷.۲۷ نصب‌کنندهٔ ویندوز (Setup.exe) را اضافه می‌کند که برنامه را به‌صورت per-user در LocalAppData نصب می‌کند و میان‌بر منو استارت/دسکتاپ و حذف‌کننده می‌سازد؛ به‌روزرسانی داخلی بدون دسترسی ادمین کار می‌کند. همچنین مشکل نصب‌نشدن به‌روزرسانی ویندوز در نسخهٔ ۱.۷.۲۶ (کمک‌کنندهٔ PowerShell که بی‌صدا بسته می‌شد) رفع شده است. اگر روی نسخهٔ قدیمی هستید، این نسخه را یک‌بار دستی از صفحهٔ ریلیز نصب کنید؛ از این نسخه به بعد به‌روزرسانی داخلی درست کار می‌کند.",
-        "en": "Version 1.7.27 adds a Windows NSIS installer (Setup.exe) that installs per-user in LocalAppData with Start Menu/desktop shortcuts and an uninstaller, so in-app updates work without administrator rights. It also includes the 1.7.26 fix for Windows in-app updates not installing (the PowerShell helper exited silently). If you are on an older version, install this release once manually from the release page; in-app updates work from here onward.",
-        "de": "Version 1.7.27 fügt einen Windows-Installer (Setup.exe) hinzu, der pro Benutzer in LocalAppData installiert und Startmenü-/Desktop-Verknüpfungen sowie einen Deinstaller anlegt, sodass In-App-Updates ohne Administratorrechte funktionieren. Außerdem enthält er die Korrektur aus 1.7.26 für nicht installierte Windows-In-App-Updates (der PowerShell-Helfer beendete sich still). Auf älteren Versionen diese Version einmal manuell von der Release-Seite installieren; danach funktionieren In-App-Updates."
+        "fa": "نسخهٔ ۱.۷.۲۸ نصب‌کنندهٔ ویندوز را اصلاح می‌کند تا قبل از نصب هر نسخهٔ در حال اجرای SchnellVPN (از جمله نسخه‌های پرتابل قدیمی مثل SchnellVPN-1.7.24.exe) را ببندد؛ در نتیجه پنجرهٔ نسخهٔ قدیمی دوباره باز نمی‌شود و نسخهٔ نصب‌شده اجرا می‌شود. نصب per-user در LocalAppData همراه با میان‌بر و حذف‌کننده است و به‌روزرسانی داخلی از ۱.۷.۲۶ به بعد درست کار می‌کند.",
+        "en": "Version 1.7.28 fixes the Windows installer so it closes any running SchnellVPN copy before installing, including old versioned portable exes such as SchnellVPN-1.7.24.exe. The old window no longer reappears and the installed build launches instead. The per-user install in LocalAppData includes shortcuts and an uninstaller; in-app updates work from 1.7.26 onward.",
+        "de": "Version 1.7.28 behebt den Windows-Installer so, dass er vor der Installation jede laufende SchnellVPN-Kopie schließt, auch alte portable Versionen wie SchnellVPN-1.7.24.exe. Das alte Fenster erscheint nicht mehr und die installierte Version wird gestartet. Die Per-User-Installation in LocalAppData enthält Verknüpfungen und einen Deinstaller; In-App-Updates funktionieren ab 1.7.26."
       }
     },
     {

@@ -14,8 +14,8 @@ android {
         targetSdk = 36
         // versionName must always equal the release tag (one number for every
         // platform); the workflows' "Version sync check" step enforces this on tags.
-        versionCode = 50
-        versionName = "1.7.27"
+        versionCode = 51
+        versionName = "1.7.28"
 
         // ABI coverage is defined by `splits.abi` below (one APK per ABI).
         // Do not also set ndk.abiFilters here: recent AGP rejects having both.

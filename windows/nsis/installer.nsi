@@ -13,7 +13,7 @@
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.7.27"
+  !define APP_VERSION "1.7.28"
 !endif
 !ifndef APP_NAME
   !define APP_NAME "SchnellVPN"
@@ -56,10 +56,13 @@ Function .onInit
 FunctionEnd
 
 Section "Install"
-  ; Close a running copy so the executable can be replaced. taskkill exits
-  ; harmlessly (128) when the app is not running.
-  nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F'
-  Sleep 1500
+  ; Close every running SchnellVPN copy, including old portable builds with
+  ; versioned names (SchnellVPN-1.7.24.exe). Otherwise the old build keeps the
+  ; single-instance mutex and the freshly launched installed exe exits,
+  ; leaving the old window on screen. The Setup exe itself contains "Setup"
+  ; and is excluded from the match.
+  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process -Name SchnellVPN* -ErrorAction SilentlyContinue | Where-Object { $$_.ProcessName -notmatch ([char]83+[char]101+[char]116+[char]117+[char]112) } | Stop-Process -Force"'
+  Sleep 2000
 
   SetOutPath "$INSTDIR"
   File "${FILES_DIR}\${APP_EXE}"
@@ -88,8 +91,8 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
-  nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F'
-  Sleep 1500
+  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process -Name SchnellVPN* -ErrorAction SilentlyContinue | Where-Object { $$_.ProcessName -notmatch ([char]83+[char]101+[char]116+[char]117+[char]112) } | Stop-Process -Force"'
+  Sleep 2000
 
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\Uninstall ${APP_NAME}.lnk"
