@@ -1,6 +1,6 @@
 # انتشار SchnellVPN در فروشگاه‌ها (Google Play + Microsoft Store)
 
-این سند توضیح می‌دهد نسخهٔ ۱.۷.۲۶ چه چیزهایی را برای فروشگاه‌ها آماده کرده، چه تفاوتی بین نسخهٔ گیت‌هاب و نسخه‌های فروشگاه هست، و برای ارسال به Play Console و Partner Center چه کارهایی باید انجام شود.
+این سند توضیح می‌دهد نسخهٔ ۱.۷.۲۷ چه چیزهایی را برای فروشگاه‌ها آماده کرده، چه تفاوتی بین نسخهٔ گیت‌هاب و نسخه‌های فروشگاه هست، و برای ارسال به Play Console و Partner Center چه کارهایی باید انجام شود.
 
 > **مهم:** ساخت بسته‌ها (AAB و MSIX) خودکار است، اما ارسال به فروشگاه نیاز به حساب توسعه‌دهنده، تأیید هویت، پرداخت هزینهٔ حساب و تکمیل فرم‌های کنسول دارد که فقط با حساب خودتان انجام می‌شود.
 
@@ -8,17 +8,18 @@
 
 ## ۱. خروجی‌های هر ریلیز
 
-با هر تگ `v*` (مثلاً `v1.7.26`) این فایل‌ها ساخته و به ریلیز گیت‌هاب ضمیمه می‌شوند:
+با هر تگ `v*` (مثلاً `v1.7.27`) این فایل‌ها ساخته و به ریلیز گیت‌هاب ضمیمه می‌شوند:
 
 | فایل | برای | توضیح |
 | --- | --- | --- |
 | `SchnellVPN-<v>-arm64-v8a.apk` و بقیهٔ ABIها | گیت‌هاب (اندروید) | نسخهٔ کامل با آپدیتر گیت‌هاب و دکمهٔ خرید |
 | `SchnellVPN-<v>-play.aab` | **گوگل‌پلی** | بستهٔ رسمی AAB برای آپلود در Play Console |
+| `SchnellVPN-<v>-Setup.exe` | گیت‌هاب (ویندوز ۱۰/۱۱) | نصب‌کنندهٔ NSIS (نصب per-user در `%LOCALAPPDATA%\Programs\SchnellVPN` با میان‌بر و حذف‌کننده؛ به‌روزرسانی داخلی بدون دسترسی ادمین) |
 | `SchnellVPN.exe` | گیت‌هاب (ویندوز ۱۰/۱۱) | نسخهٔ پرتابل کامل |
 | `SchnellVPN-<v>.msix` | **مایکروسافت استور** | بستهٔ x64 برای آپلود در Partner Center |
 | `SchnellVPN-Win7.exe` | گیت‌هاب (ویندوز ۷/۸/۸.۱) | فقط گیت‌هاب؛ استور ویندوز ۷ را نمی‌پذیرد |
 
-فایل `SHA256SUMS-Android.txt` (شامل APKها و AAB) و `SHA256SUMS-Msix.txt` هم منتشر می‌شوند.
+فایل‌های `SHA256SUMS-Android.txt` (شامل APKها و AAB)، `SHA256SUMS.txt` (نسخهٔ پرتابل)، `SHA256SUMS-Setup.txt` (نصب‌کننده) و `SHA256SUMS-Msix.txt` هم منتشر می‌شوند.
 
 ---
 
@@ -47,7 +48,7 @@
 4. **Play App Signing** را فعال کنید (کلید upload همان کلید ریلیز فعلی است؛ کلید امضا را در Play نگه دارید).
 5. هر بار که نسخهٔ جدید می‌سازید `versionCode` و `versionName` باید افزایش پیدا کنند (`app/build.gradle.kts`).
 
-> نکته: `versionCode` در نسخهٔ ۱.۷.۲۶ برابر `49` است. برای آپلود بعدی باید حداقل `50` شود.
+> نکته: `versionCode` در نسخهٔ ۱.۷.۲۷ برابر `50` است. برای آپلود بعدی باید حداقل `51` شود.
 
 ### ۳.۲. اطلاعات فروشگاه (Store listing)
 متن‌های آماده در `store/play/` قرار دارند:
@@ -114,11 +115,11 @@
 ```powershell
 powershell -File windows\build-msix.ps1 `
   -ExePath windows\dist\SchnellVPN.exe `
-  -Version 1.7.26 `
+  -Version 1.7.27 `
   -IdentityName "<App identity Name>" `
   -Publisher "CN=<Publisher ID>" `
   -PublisherDisplayName "A-z-exe" `
-  -OutputPath "dist\SchnellVPN-1.7.26.msix"
+  -OutputPath "dist\SchnellVPN-1.7.27.msix"
 ```
 
 ### ۴.۲. هویت اپ در Partner Center (مهم)

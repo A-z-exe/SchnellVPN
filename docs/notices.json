@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-7-26-2026",
+      "id": "update-to-1-7-27-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -10,17 +10,17 @@
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.25",
+      "max_version": "1.7.26",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۶",
-        "en": "Update to version 1.7.26",
-        "de": "Update auf Version 1.7.26"
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۷",
+        "en": "Update to version 1.7.27",
+        "de": "Update auf Version 1.7.27"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۷.۲۶ مشکل نصب‌نشدن به‌روزرسانی ویندوز را رفع می‌کند: کمک‌کنندهٔ نصب PowerShell دیگر بی‌صدا بسته نمی‌شود و فایل دانلودشده را جایگزین نسخهٔ قبلی کرده و برنامه را دوباره باز می‌کند. خطای نصب هم به‌صورت پیام واضح نمایش داده می‌شود. اگر روی نسخهٔ ۱.۷.۲۴ یا ۱.۷.۲۵ هستید، این نسخه را یک‌بار دستی از صفحهٔ ریلیز نصب کنید؛ از ۱.۷.۲۶ به بعد به‌روزرسانی داخلی درست کار می‌کند.",
-        "en": "Version 1.7.26 fixes Windows in-app updates not installing: the PowerShell helper no longer exits silently, so the downloaded file replaces the old build and relaunches the app. Install failures are now shown in a clear dialog. If you are on 1.7.24 or 1.7.25, install this version manually once from the release page; in-app updates work from 1.7.26 onward.",
-        "de": "Version 1.7.26 behebt, dass Windows-In-App-Updates nicht installiert wurden: Der PowerShell-Helfer beendet sich nicht mehr still, ersetzt die heruntergeladene Datei die alte Version und startet die App neu. Installationsfehler werden nun klar angezeigt. Auf 1.7.24 oder 1.7.25 bitte diese Version einmal manuell von der Release-Seite installieren; ab 1.7.26 funktionieren In-App-Updates."
+        "fa": "نسخهٔ ۱.۷.۲۷ نصب‌کنندهٔ ویندوز (Setup.exe) را اضافه می‌کند که برنامه را به‌صورت per-user در LocalAppData نصب می‌کند و میان‌بر منو استارت/دسکتاپ و حذف‌کننده می‌سازد؛ به‌روزرسانی داخلی بدون دسترسی ادمین کار می‌کند. همچنین مشکل نصب‌نشدن به‌روزرسانی ویندوز در نسخهٔ ۱.۷.۲۶ (کمک‌کنندهٔ PowerShell که بی‌صدا بسته می‌شد) رفع شده است. اگر روی نسخهٔ قدیمی هستید، این نسخه را یک‌بار دستی از صفحهٔ ریلیز نصب کنید؛ از این نسخه به بعد به‌روزرسانی داخلی درست کار می‌کند.",
+        "en": "Version 1.7.27 adds a Windows NSIS installer (Setup.exe) that installs per-user in LocalAppData with Start Menu/desktop shortcuts and an uninstaller, so in-app updates work without administrator rights. It also includes the 1.7.26 fix for Windows in-app updates not installing (the PowerShell helper exited silently). If you are on an older version, install this release once manually from the release page; in-app updates work from here onward.",
+        "de": "Version 1.7.27 fügt einen Windows-Installer (Setup.exe) hinzu, der pro Benutzer in LocalAppData installiert und Startmenü-/Desktop-Verknüpfungen sowie einen Deinstaller anlegt, sodass In-App-Updates ohne Administratorrechte funktionieren. Außerdem enthält er die Korrektur aus 1.7.26 für nicht installierte Windows-In-App-Updates (der PowerShell-Helfer beendete sich still). Auf älteren Versionen diese Version einmal manuell von der Release-Seite installieren; danach funktionieren In-App-Updates."
       }
     },
     {

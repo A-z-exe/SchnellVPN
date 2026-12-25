@@ -11,7 +11,7 @@ import importlib.abc
 import importlib.util
 import sys
 
-__version__ = "1.7.26"
+__version__ = "1.7.27"
 
 
 class _Qt5Loader(importlib.abc.Loader):

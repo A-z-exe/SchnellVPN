@@ -65,12 +65,37 @@ jobs:
           "$hash  SchnellVPN.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
           Get-Content dist/SHA256SUMS.txt
 
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            $line = Select-String -Path ..\schnellvpn\__init__.py -Pattern '__version__ = "([^"]+)"' | Select-Object -First 1
+            $version = $line.Matches[0].Groups[1].Value
+          }
+          choco install nsis -y --no-progress
+          $makensis = Get-ChildItem 'C:\Program Files (x86)\NSIS' -Recurse -Filter makensis.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $makensis) { throw "makensis.exe not found in NSIS install path" }
+          Push-Location nsis
+          & $makensis.FullName "/INPUTCHARSET" "UTF8" "/DAPP_VERSION=$version" "installer.nsi"
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "makensis failed" }
+          $out = "dist\SchnellVPN-$version-Setup.exe"
+          if (-not (Test-Path $out)) { throw "installer was not produced: $out" }
+          "$((Get-FileHash $out -Algorithm SHA256).Hash.ToLower())  SchnellVPN-$version-Setup.exe" |
+            Out-File -Encoding ascii "dist\SHA256SUMS-Setup.txt"
+          Get-ChildItem dist | Format-Table Name, Length -AutoSize
+
       - uses: actions/upload-artifact@v4
         with:
           name: SchnellVPN-windows
           path: |
             windows/dist/SchnellVPN.exe
+            windows/dist/SchnellVPN-*-Setup.exe
             windows/dist/SHA256SUMS.txt
+            windows/dist/SHA256SUMS-Setup.txt
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
@@ -81,7 +106,7 @@ jobs:
           # The Android job creates the release; wait for it so all assets share one release.
           for i in $(seq 1 120); do
             if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-              gh release upload "$GITHUB_REF_NAME" dist/SchnellVPN.exe dist/SHA256SUMS.txt --clobber
+              gh release upload "$GITHUB_REF_NAME" dist/SchnellVPN.exe dist/SchnellVPN-*-Setup.exe dist/SHA256SUMS.txt dist/SHA256SUMS-Setup.txt --clobber
               exit 0
             fi
             sleep 15
