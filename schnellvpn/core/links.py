@@ -129,34 +129,70 @@ def valid_port(port: Optional[int], default: int = 443) -> int:
     return value
 
 
-def default_mux() -> dict[str, Any]:
-    return {"enabled": False, "concurrency": -1}
+def _migrate_flat_settings(outbound: dict[str, Any]) -> None:
+    """Convert removed ``settings.vnext``/``settings.servers`` to flat settings.
+
+    Xray-core v26.12.22 removed the legacy nested outbound layout for VLESS,
+    VMess, Trojan and Shadowsocks: address, port and account fields now live
+    directly in ``settings``. Subscription JSON from older panels still uses
+    ``vnext``/``servers``; migrating here keeps both forms working.
+    """
+    protocol = str(outbound.get("protocol") or "").lower()
+    if protocol not in ("vless", "vmess", "trojan", "shadowsocks"):
+        return
+    settings = outbound.get("settings")
+    if not isinstance(settings, dict):
+        return
+    entry: Optional[dict[str, Any]] = None
+    if protocol in ("vless", "vmess"):
+        vnext = settings.get("vnext")
+        if isinstance(vnext, list) and vnext and isinstance(vnext[0], dict):
+            raw = vnext[0]
+            users = raw.get("users") or []
+            user = users[0] if users and isinstance(users[0], dict) else {}
+            entry = {key: value for key, value in raw.items() if key != "users"}
+            entry.update(user)
+    else:
+        servers = settings.get("servers")
+        if isinstance(servers, list) and servers and isinstance(servers[0], dict):
+            entry = dict(servers[0])
+    if entry is not None:
+        outbound["settings"] = entry
 
 
-def _outbound_user(outbound: dict[str, Any]) -> dict[str, Any]:
+def endpoint_entry(outbound: dict[str, Any]) -> dict[str, Any]:
+    """Return the dict holding address/port for an outbound, or ``{}``."""
     settings = outbound.get("settings") or {}
     if not isinstance(settings, dict):
         return {}
-    for key in ("vnext", "servers"):
-        entries = settings.get(key) or []
-        if entries and isinstance(entries[0], dict):
-            users = entries[0].get("users") or []
-            if users and isinstance(users[0], dict):
-                return users[0]
+    protocol = str(outbound.get("protocol") or "").lower()
+    if protocol in ("vless", "vmess", "trojan", "shadowsocks"):
+        # parse_outbound migrates to flat settings; tolerate legacy JSON too.
+        for key in ("vnext", "servers"):
+            entries = settings.get(key)
+            if isinstance(entries, list) and entries and isinstance(entries[0], dict):
+                return entries[0]
+        return settings
+    entries = settings.get("servers") or []
+    if entries and isinstance(entries[0], dict):
+        return entries[0]
     return {}
 
 
 def tune_outbound(outbound: dict[str, Any]) -> dict[str, Any]:
-    """Performance defaults for subscription JSON outbounds.
+    """Normalize subscription JSON outbounds and add TCP performance defaults.
 
-    PasarGuard/Xray subscription JSON carries no ``sockopt`` and no ``mux``.
-    Without them every destination pays a fresh TCP+TLS handshake and Nagle
-    adds latency to small requests. Measured on the live panel: median latency
-    drops from 917ms to 458ms with mux enabled.
+    PasarGuard/Xray subscription JSON carries no ``sockopt``. Without TCP_NODELAY
+    and keepalive every destination pays extra handshake/Nagle latency.
 
-    Values already present in the config always win. XTLS Vision, xhttp/kcp
-    transports and non-mux protocols (e.g. shadowsocks) are left unmultiplexed.
+    The old top-level ``mux`` (smux/mux.cool) was removed in Xray 26.12.22;
+    Xray now ignores it, and the replacement VLESS multiplex protocol needs
+    matching server support. It is therefore dropped instead of being emitted.
+    Values already present in the config always win.
     """
+    _migrate_flat_settings(outbound)
+    outbound.pop("mux", None)
+
     stream = outbound.get("streamSettings")
     if not isinstance(stream, dict):
         stream = {}
@@ -170,18 +206,6 @@ def tune_outbound(outbound: dict[str, Any]) -> dict[str, Any]:
     sockopt.setdefault("tcpKeepAliveInterval", 15)
     # Avoid waiting on broken IPv6 routes; the panel nodes all have A records.
     sockopt.setdefault("domainStrategy", "UseIPv4")
-
-    # An explicit `"mux": null` means "not set", not "disabled".
-    if isinstance(outbound.get("mux"), dict):
-        return outbound
-    if outbound.get("protocol") not in ("vless", "vmess", "trojan"):
-        return outbound
-    if str(stream.get("network") or "tcp").lower() in ("xhttp", "kcp"):
-        return outbound
-    flow = str(_outbound_user(outbound).get("flow") or "")
-    if "xtls-rprx-vision" in flow.lower():
-        return outbound
-    outbound["mux"] = {"enabled": True, "concurrency": 8}
     return outbound
 
 
@@ -341,23 +365,21 @@ def parse_vless(link: str) -> dict[str, Any]:
     port = valid_port(url.port)
     flow = url.params.get("flow") or ""
 
-    user: dict[str, Any] = {
+    # Xray 26.12+ flat outbound settings (legacy "vnext" was removed).
+    settings: dict[str, Any] = {
+        "address": url.host,
+        "port": port,
         "id": uuid,
         "encryption": url.params.get("encryption") or "none",
     }
     if flow:
-        user["flow"] = flow
+        settings["flow"] = flow
 
     return {
         "tag": "proxy",
         "protocol": "vless",
-        "settings": {
-            "vnext": [
-                {"address": url.host, "port": port, "users": [user]},
-            ]
-        },
+        "settings": settings,
         "streamSettings": build_stream(url.params, url.host, "none"),
-        "mux": default_mux(),
     }
 
 
@@ -409,31 +431,17 @@ def parse_vmess(link: str) -> dict[str, Any]:
         if network == "grpc":
             params["mode"] = header_type
 
-    try:
-        alter_id = int(str(obj.get("aid") or "0"))
-    except ValueError:
-        alter_id = 0
-
+    # Xray 26.12+ flat outbound settings; VMess AEAD no longer uses alterId.
     return {
         "tag": "proxy",
         "protocol": "vmess",
         "settings": {
-            "vnext": [
-                {
-                    "address": address,
-                    "port": port,
-                    "users": [
-                        {
-                            "id": uuid,
-                            "alterId": alter_id,
-                            "security": str(obj.get("scy") or "auto") or "auto",
-                        }
-                    ],
-                }
-            ]
+            "address": address,
+            "port": port,
+            "id": uuid,
+            "security": str(obj.get("scy") or "auto") or "auto",
         },
         "streamSettings": build_stream(params, address, "none"),
-        "mux": default_mux(),
     }
 
 
@@ -445,9 +453,9 @@ def parse_trojan(link: str) -> dict[str, Any]:
         "tag": "proxy",
         "protocol": "trojan",
         "settings": {
-            "servers": [
-                {"address": url.host, "port": port, "password": password},
-            ]
+            "address": url.host,
+            "port": port,
+            "password": password,
         },
         "streamSettings": build_stream(url.params, url.host, "tls"),
     }
@@ -487,14 +495,10 @@ def parse_shadowsocks(link: str) -> dict[str, Any]:
         "tag": "proxy",
         "protocol": "shadowsocks",
         "settings": {
-            "servers": [
-                {
-                    "address": host,
-                    "port": valid_port(port),
-                    "method": method,
-                    "password": password,
-                }
-            ]
+            "address": host,
+            "port": valid_port(port),
+            "method": method,
+            "password": password,
         },
     }
 
@@ -504,14 +508,9 @@ def endpoint_of(link: str) -> Optional[tuple[str, int]]:
         outbound = parse_outbound(link)
     except LinkError:
         return None
-    settings = outbound.get("settings") or {}
-    if outbound.get("protocol") in ("vless", "vmess"):
-        entries = settings.get("vnext") or []
-    else:
-        entries = settings.get("servers") or []
-    if not entries:
+    entry = endpoint_entry(outbound)
+    if not entry:
         return None
-    entry = entries[0]
     host = str(entry.get("address") or "")
     port = entry.get("port")
     if host and isinstance(port, int) and 1 <= port <= 65535:

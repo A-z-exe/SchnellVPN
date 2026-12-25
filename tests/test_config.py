@@ -95,13 +95,13 @@ def test_main_config_pins_the_system_resolved_address_but_keeps_sni():
     link = f"vless://{UUID}@colourpalette.chapjavan.ir:443?type=tcp&security=tls&sni=colourpalette.chapjavan.ir#T"
     config = build_config(link, resolved_address="93.184.216.34")
     outbound = config["outbounds"][0]
-    assert outbound["settings"]["vnext"][0]["address"] == "93.184.216.34"
+    assert outbound["settings"]["address"] == "93.184.216.34"
     assert outbound["streamSettings"]["tlsSettings"]["serverName"] == "colourpalette.chapjavan.ir"
 
 
 def test_main_config_ignores_a_pin_for_links_that_already_use_an_ip():
     config = build_config(VLESS, resolved_address="93.184.216.34")
-    assert config["outbounds"][0]["settings"]["vnext"][0]["address"] == "1.2.3.4"
+    assert config["outbounds"][0]["settings"]["address"] == "1.2.3.4"
 
 
 def test_main_config_rejects_block_page_and_private_pins():
@@ -110,7 +110,7 @@ def test_main_config_rejects_block_page_and_private_pins():
     link = f"vless://{UUID}@example.com:443?type=tcp&security=tls&sni=example.com#T"
     for bad in ("10.10.34.34", "127.0.0.1", "169.254.1.1", "not-an-ip"):
         config = build_config(link, resolved_address=bad)
-        assert config["outbounds"][0]["settings"]["vnext"][0]["address"] == "example.com"
+        assert config["outbounds"][0]["settings"]["address"] == "example.com"
 
 
 def test_delay_config_pins_resolved_hosts_too():
@@ -120,7 +120,7 @@ def test_delay_config_pins_resolved_hosts_too():
     )
     assert ports == [22000]
     outbound = config["outbounds"][0]
-    assert outbound["settings"]["vnext"][0]["address"] == "93.184.216.34"
+    assert outbound["settings"]["address"] == "93.184.216.34"
     assert outbound["streamSettings"]["tlsSettings"]["serverName"] == "colourpalette.chapjavan.ir"
 
 

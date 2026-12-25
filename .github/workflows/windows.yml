@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # Pinned so a breaking Xray release cannot silently change shipped builds.
+  # SchnellVPN 1.7.29+ emits Xray 26.12.22's flat outbound settings format.
+  XRAY_VERSION: v26.12.22
+
 jobs:
   build:
     runs-on: windows-latest
@@ -45,7 +50,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path vendor/xray | Out-Null
           Invoke-WebRequest `
-            -Uri "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-windows-64.zip" `
+            -Uri "https://github.com/XTLS/Xray-core/releases/download/${{ env.XRAY_VERSION }}/Xray-windows-64.zip" `
             -OutFile "$env:TEMP/Xray-windows-64.zip"
           Expand-Archive -Path "$env:TEMP/Xray-windows-64.zip" -DestinationPath vendor/xray -Force
 
@@ -233,12 +238,12 @@ jobs:
           python -c "import struct, sys; assert struct.calcsize('P') == 4; print(sys.version)"
           python -m pip install -r requirements-win7.txt
 
-      - name: Fetch the latest Xray win7-32 core
+      - name: Fetch the Xray win7-32 core
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path vendor/xray-win7 | Out-Null
           Invoke-WebRequest `
-            -Uri "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-win7-32.zip" `
+            -Uri "https://github.com/XTLS/Xray-core/releases/download/${{ env.XRAY_VERSION }}/Xray-win7-32.zip" `
             -OutFile "$env:TEMP/Xray-win7-32.zip"
           Expand-Archive -Path "$env:TEMP/Xray-win7-32.zip" -DestinationPath vendor/xray-win7 -Force
 

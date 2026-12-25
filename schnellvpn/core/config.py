@@ -7,7 +7,7 @@ import json
 import sys
 from typing import Any, Mapping, Optional
 
-from .links import LinkError, is_local_host, parse_outbound
+from .links import LinkError, endpoint_entry, is_local_host, parse_outbound
 
 # 10808/10809 are the requested system-proxy ports. When another program
 # already holds them (e.g. v2rayN defaults to the same range), client.py
@@ -59,9 +59,15 @@ def _rejected_plain_outbound(outbound: dict[str, Any], address: str) -> bool:
     if str(stream.get("security") or "none").lower() not in ("", "none"):
         return False
     if protocol == "vless":
-        vnext = (outbound.get("settings") or {}).get("vnext") or [{}]
-        users = vnext[0].get("users") or [{}]
-        if str(users[0].get("encryption") or "none").lower() not in ("", "none"):
+        settings = outbound.get("settings") or {}
+        vnext = settings.get("vnext") or []
+        if vnext:
+            users = vnext[0].get("users") or [{}]
+            encryption = users[0].get("encryption")
+        else:
+            # Xray 26.12+ flat settings keep encryption next to address/port.
+            encryption = settings.get("encryption")
+        if str(encryption or "none").lower() not in ("", "none"):
             return False
     try:
         ip = ipaddress.ip_address(address)
@@ -309,14 +315,10 @@ def build_delay_probe_config(
 
 
 def _endpoint_host(outbound: dict[str, Any]) -> Optional[str]:
-    settings = outbound.get("settings") or {}
-    if outbound.get("protocol") in ("vless", "vmess"):
-        entries = settings.get("vnext") or []
-    else:
-        entries = settings.get("servers") or []
-    if not entries:
+    entry = endpoint_entry(outbound)
+    if not entry:
         return None
-    return str(entries[0].get("address") or "") or None
+    return str(entry.get("address") or "") or None
 
 
 def _is_ip_literal(host: str) -> bool:
@@ -360,13 +362,9 @@ def _pin_preserves_tls(outbound: dict[str, Any]) -> bool:
 
 def _set_endpoint_address(outbound: dict[str, Any], address: str) -> None:
     """Replace only the remote address; streamSettings (SNI/Host) stays intact."""
-    settings = outbound.get("settings") or {}
-    if outbound.get("protocol") in ("vless", "vmess"):
-        entries = settings.get("vnext") or []
-    else:
-        entries = settings.get("servers") or []
-    if entries and isinstance(entries[0], dict):
-        entries[0]["address"] = address
+    entry = endpoint_entry(outbound)
+    if entry:
+        entry["address"] = address
 
 
 def dumps(config: dict[str, Any]) -> str:

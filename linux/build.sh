@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
 PYTHON="${PYTHON:-python3}"
-XRAY_VERSION="${XRAY_VERSION:-latest}"
+XRAY_VERSION="${XRAY_VERSION:-v26.12.22}"
 
 VERSION="$("$PYTHON" -c "import sys; sys.path.insert(0, '$ROOT'); import schnellvpn; print(schnellvpn.__version__)")"
 echo "SchnellVPN $VERSION"

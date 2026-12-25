@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-7-28-2026",
+      "id": "update-to-1-7-29-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -10,17 +10,17 @@
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.27",
+      "max_version": "1.7.28",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۸",
-        "en": "Update to version 1.7.28",
-        "de": "Update auf Version 1.7.28"
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۹",
+        "en": "Update to version 1.7.29",
+        "de": "Update auf Version 1.7.29"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۷.۲۸ نصب‌کنندهٔ ویندوز را اصلاح می‌کند تا قبل از نصب هر نسخهٔ در حال اجرای SchnellVPN (از جمله نسخه‌های پرتابل قدیمی مثل SchnellVPN-1.7.24.exe) را ببندد؛ در نتیجه پنجرهٔ نسخهٔ قدیمی دوباره باز نمی‌شود و نسخهٔ نصب‌شده اجرا می‌شود. نصب per-user در LocalAppData همراه با میان‌بر و حذف‌کننده است و به‌روزرسانی داخلی از ۱.۷.۲۶ به بعد درست کار می‌کند.",
-        "en": "Version 1.7.28 fixes the Windows installer so it closes any running SchnellVPN copy before installing, including old versioned portable exes such as SchnellVPN-1.7.24.exe. The old window no longer reappears and the installed build launches instead. The per-user install in LocalAppData includes shortcuts and an uninstaller; in-app updates work from 1.7.26 onward.",
-        "de": "Version 1.7.28 behebt den Windows-Installer so, dass er vor der Installation jede laufende SchnellVPN-Kopie schließt, auch alte portable Versionen wie SchnellVPN-1.7.24.exe. Das alte Fenster erscheint nicht mehr und die installierte Version wird gestartet. Die Per-User-Installation in LocalAppData enthält Verknüpfungen und einen Deinstaller; In-App-Updates funktionieren ab 1.7.26."
+        "fa": "نسخهٔ ۱.۷.۲۹ خطای «Failed to start» هستهٔ Xray 26.12 را رفع می‌کند: کانفیگ‌های ویندوز و لینوکس حالا قالب flat جدید Xray را برای VLESS، VMess، Trojan و Shadowsocks می‌سازند و دیگر از vnext/servers قدیمی و mux حذف‌شده استفاده نمی‌کنند. اگر نسخهٔ ۱.۷.۲۷/۱.۷.۲۸ را نصب کرده‌اید، این نسخه را نصب کنید تا اتصال دوباره کار کند.",
+        "en": "Version 1.7.29 fixes the Xray 26.12 \"Failed to start\" core error: Windows and Linux configs now emit Xray's new flat outbound format for VLESS, VMess, Trojan and Shadowsocks instead of the removed vnext/servers wrappers and legacy mux. If you installed 1.7.27 or 1.7.28, update to this release so connecting works again.",
+        "de": "Version 1.7.29 behebt den Xray-26.12-Fehler \"Failed to start\": Windows- und Linux-Konfigs verwenden jetzt das neue flache Outbound-Format für VLESS, VMess, Trojan und Shadowsocks statt der entfernten vnext/servers-Wrapper und des alten mux. Nach 1.7.27/1.7.28 bitte auf diese Version aktualisieren, damit die Verbindung wieder funktioniert."
       }
     },
     {

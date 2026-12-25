@@ -39,8 +39,13 @@ def vmess_link(**overrides) -> str:
 def test_vless_tls_stream():
     outbound = parse_outbound(VLESS)
     assert outbound["protocol"] == "vless"
-    assert outbound["settings"]["vnext"][0]["address"] == "1.2.3.4"
-    assert outbound["settings"]["vnext"][0]["port"] == 443
+    # Xray 26.12+ flat settings: no legacy "vnext"/"users" wrapper.
+    assert "vnext" not in outbound["settings"]
+    assert outbound["settings"]["address"] == "1.2.3.4"
+    assert outbound["settings"]["port"] == 443
+    assert outbound["settings"]["id"] == UUID
+    assert outbound["settings"]["encryption"] == "none"
+    assert "mux" not in outbound
     assert outbound["streamSettings"]["security"] == "tls"
     assert outbound["streamSettings"]["tlsSettings"]["serverName"] == "example.com"
     assert outbound["streamSettings"]["tlsSettings"]["allowInsecure"] is False
@@ -52,9 +57,9 @@ def test_vless_flow_and_encryption():
         f"vless://{UUID}@example.com:443?type=tcp&security=none&flow=xtls-rprx-vision"
         "&encryption=none#flow"
     )
-    user = parse_outbound(link)["settings"]["vnext"][0]["users"][0]
-    assert user["flow"] == "xtls-rprx-vision"
-    assert user["encryption"] == "none"
+    settings = parse_outbound(link)["settings"]
+    assert settings["flow"] == "xtls-rprx-vision"
+    assert settings["encryption"] == "none"
 
 
 def test_reality_requires_public_key():
@@ -119,18 +124,22 @@ def test_httpupgrade_and_tcp_http_header():
 def test_vmess_ws_tls():
     outbound = parse_outbound(vmess_link())
     assert outbound["protocol"] == "vmess"
-    vnext = outbound["settings"]["vnext"][0]
-    assert (vnext["address"], vnext["port"]) == ("5.6.7.8", 8443)
-    assert vnext["users"][0]["id"] == UUID
+    settings = outbound["settings"]
+    assert "vnext" not in settings and "users" not in settings
+    assert (settings["address"], settings["port"]) == ("5.6.7.8", 8443)
+    assert settings["id"] == UUID
+    assert "mux" not in outbound
     assert outbound["streamSettings"]["network"] == "ws"
     assert outbound["streamSettings"]["tlsSettings"]["serverName"] == "cdn.example.com"
 
 
-def test_vmess_port_as_number_and_alter_id():
+def test_vmess_port_as_number_and_flat_settings():
     outbound = parse_outbound(vmess_link(port=443, aid="64", net="tcp", tls=""))
-    vnext = outbound["settings"]["vnext"][0]
-    assert vnext["port"] == 443
-    assert vnext["users"][0]["alterId"] == 64
+    settings = outbound["settings"]
+    assert settings["port"] == 443
+    assert settings["security"] == "auto"
+    # New VMess AEAD has no alterId field.
+    assert "alterId" not in settings
     assert outbound["streamSettings"]["security"] == "none"
 
 
@@ -138,20 +147,25 @@ def test_trojan_defaults_to_tls():
     link = "trojan://secret@example.com:443?sni=example.com#T"
     outbound = parse_outbound(link)
     assert outbound["protocol"] == "trojan"
-    server = outbound["settings"]["servers"][0]
-    assert server["password"] == "secret"
+    settings = outbound["settings"]
+    assert "servers" not in settings
+    assert settings["address"] == "example.com"
+    assert settings["port"] == 443
+    assert settings["password"] == "secret"
     assert outbound["streamSettings"]["security"] == "tls"
 
 
 def test_shadowsocks_sip002_and_legacy():
     userinfo = base64.urlsafe_b64encode(b"aes-256-gcm:pass").decode().rstrip("=")
     sip002 = f"ss://{userinfo}@1.2.3.4:8388#SS"
-    server = parse_outbound(sip002)["settings"]["servers"][0]
-    assert server["method"] == "aes-256-gcm"
-    assert server["password"] == "pass"
+    settings = parse_outbound(sip002)["settings"]
+    assert "servers" not in settings
+    assert settings["method"] == "aes-256-gcm"
+    assert settings["password"] == "pass"
+    assert (settings["address"], settings["port"]) == ("1.2.3.4", 8388)
 
     legacy_body = base64.b64encode(b"aes-256-gcm:pass@5.6.7.8:8388").decode()
-    legacy = parse_outbound(f"ss://{legacy_body}#Legacy")["settings"]["servers"][0]
+    legacy = parse_outbound(f"ss://{legacy_body}#Legacy")["settings"]
     assert legacy["address"] == "5.6.7.8"
     assert legacy["port"] == 8388
 
@@ -171,7 +185,7 @@ def test_ipv6_and_local_detection():
     assert is_local_link(local)
 
 
-def test_json_outbound_passthrough():
+def test_json_outbound_legacy_vnext_is_migrated_to_flat_settings():
     payload = json.dumps(
         {
             "protocol": "vless",
@@ -180,7 +194,7 @@ def test_json_outbound_passthrough():
                     {
                         "address": "example.com",
                         "port": 443,
-                        "users": [{"id": UUID, "encryption": "none"}],
+                        "users": [{"id": UUID, "encryption": "none", "flow": ""}],
                     }
                 ]
             },
@@ -189,10 +203,36 @@ def test_json_outbound_passthrough():
     )
     outbound = parse_outbound(payload)
     assert outbound["tag"] == "proxy"
+    assert outbound["settings"] == {
+        "address": "example.com",
+        "port": 443,
+        "id": UUID,
+        "encryption": "none",
+        "flow": "",
+    }
     assert endpoint_of(payload) == ("example.com", 443)
 
 
-def test_json_outbound_gets_speed_defaults():
+def test_json_outbound_accepts_flat_settings():
+    payload = json.dumps(
+        {
+            "protocol": "vmess",
+            "settings": {
+                "address": "example.com",
+                "port": 8443,
+                "id": UUID,
+                "security": "auto",
+            },
+            "streamSettings": {"network": "tcp", "security": "tls"},
+        }
+    )
+    outbound = parse_outbound(payload)
+    assert outbound["settings"]["address"] == "example.com"
+    assert outbound["settings"]["port"] == 8443
+    assert endpoint_of(payload) == ("example.com", 8443)
+
+
+def test_json_outbound_drops_legacy_mux_and_gets_speed_defaults():
     payload = json.dumps(
         {
             "protocol": "vless",
@@ -206,6 +246,7 @@ def test_json_outbound_gets_speed_defaults():
                 ]
             },
             "streamSettings": {"network": "tcp", "security": "reality"},
+            "mux": {"enabled": True, "concurrency": 8},
         }
     )
     outbound = parse_outbound(payload)
@@ -214,21 +255,21 @@ def test_json_outbound_gets_speed_defaults():
         "tcpKeepAliveInterval": 15,
         "domainStrategy": "UseIPv4",
     }
-    assert outbound["mux"] == {"enabled": True, "concurrency": 8}
+    # Legacy smux/mux.cool is ignored by Xray 26.12+, so never emit it.
+    assert "mux" not in outbound
+    assert "vnext" not in outbound["settings"]
 
 
-def test_json_outbound_respects_existing_sockopt_and_mux():
+def test_json_outbound_respects_existing_sockopt_and_new_multiplex():
     payload = json.dumps(
         {
             "protocol": "vless",
             "settings": {
-                "vnext": [
-                    {
-                        "address": "example.com",
-                        "port": 443,
-                        "users": [{"id": UUID, "encryption": "none"}],
-                    }
-                ]
+                "address": "example.com",
+                "port": 443,
+                "id": UUID,
+                "encryption": "none",
+                "multiplex": {"maxInnerConns": 8},
             },
             "streamSettings": {"network": "tcp", "sockopt": {"tcpNoDelay": False}},
             "mux": {"enabled": False, "concurrency": -1},
@@ -237,36 +278,12 @@ def test_json_outbound_respects_existing_sockopt_and_mux():
     outbound = parse_outbound(payload)
     assert outbound["streamSettings"]["sockopt"]["tcpNoDelay"] is False
     assert outbound["streamSettings"]["sockopt"]["tcpKeepAliveInterval"] == 15
-    assert outbound["mux"] == {"enabled": False, "concurrency": -1}
-
-
-@pytest.mark.parametrize(
-    "extra",
-    [
-        {"streamSettings": {"network": "xhttp"}},
-        {
-            "streamSettings": {"network": "tcp"},
-            "settings_flow": "xtls-rprx-vision",
-        },
-        {"protocol": "shadowsocks", "streamSettings": {}},
-    ],
-)
-def test_json_outbound_skips_unsafe_mux(extra):
-    users = [{"id": UUID, "encryption": "none"}]
-    if extra.get("settings_flow"):
-        users[0]["flow"] = extra["settings_flow"]
-    payload = {
-        "protocol": extra.get("protocol", "vless"),
-        "settings": {"vnext": [{"address": "example.com", "port": 443, "users": users}]},
-        "streamSettings": extra["streamSettings"],
-    }
-    outbound = parse_outbound(json.dumps(payload))
     assert "mux" not in outbound
-    # Sockopt tuning still applies everywhere.
-    assert outbound["streamSettings"]["sockopt"]["tcpNoDelay"] is True
+    # Explicit new-style settings.multiplex is left untouched.
+    assert outbound["settings"]["multiplex"] == {"maxInnerConns": 8}
 
 
-def test_json_outbound_treats_null_mux_and_sockopt_as_unset():
+def test_json_outbound_treats_null_sockopt_and_mux_as_unset():
     payload = json.dumps(
         {
             "protocol": "vless",
@@ -284,8 +301,31 @@ def test_json_outbound_treats_null_mux_and_sockopt_as_unset():
         }
     )
     outbound = parse_outbound(payload)
-    assert outbound["mux"] == {"enabled": True, "concurrency": 8}
+    assert "mux" not in outbound
     assert outbound["streamSettings"]["sockopt"]["tcpNoDelay"] is True
+
+
+@pytest.mark.parametrize("protocol", ["vless", "vmess", "trojan", "shadowsocks"])
+def test_generated_outbounds_never_use_removed_vnext_or_mux(protocol):
+    if protocol == "vless":
+        outbound = parse_outbound(VLESS)
+    elif protocol == "vmess":
+        outbound = parse_outbound(vmess_link())
+    elif protocol == "trojan":
+        outbound = parse_outbound("trojan://secret@example.com:443?security=tls#T")
+    else:
+        userinfo = base64.urlsafe_b64encode(b"aes-256-gcm:pass").decode().rstrip("=")
+        outbound = parse_outbound(f"ss://{userinfo}@1.2.3.4:8388#SS")
+    assert "mux" not in outbound
+    settings = outbound["settings"]
+    assert "vnext" not in settings and "servers" not in settings
+    assert settings["address"] and settings["port"]
+    if protocol in ("vless", "vmess"):
+        assert settings["id"]
+    elif protocol == "trojan":
+        assert settings["password"]
+    else:
+        assert settings["method"] and settings["password"]
 
 
 def test_link_outbounds_get_tcp_tuning():
@@ -311,4 +351,4 @@ def test_invalid_inputs():
 def test_plus_is_literal_in_userinfo():
     # A password containing '+' must survive URL decoding.
     link = "trojan://pa+ss@example.com:443?security=none#T"
-    assert parse_outbound(link)["settings"]["servers"][0]["password"] == "pa+ss"
+    assert parse_outbound(link)["settings"]["password"] == "pa+ss"

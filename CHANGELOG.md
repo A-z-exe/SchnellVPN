@@ -1,5 +1,19 @@
 # تغییرات SchnellVPN
 
+## v1.7.29 — 2026-12-26
+
+**رفع خطای «Failed to start» هستهٔ Xray 26.12.22 (ویندوز و لینوکس):**
+
+- **مشکل:** Xray-core 26.12.22 قالب قدیمی `settings.vnext` (برای VLESS/VMess) و `settings.servers` (برای Trojan/Shadowsocks) و همچنین `mux` سطح‌بالا را حذف کرد. کانفیگ‌های دسکتاپ هنوز قالب قدیمی می‌ساختند و هسته با پیام «The feature VLESS outbound "settings.vnext" has been removed and migrated to flat "settings"» بلافاصله خارج می‌شد (خطای «هستهٔ Xray» در برنامه).
+- **رفع:** `links.py` و `config.py` حالا قالب flat جدید Xray را می‌سازند: `address`، `port`، `id`/`password`/`method`، `encryption`/`flow`/`security` مستقیم در `settings`. کانفیگ‌های JSON قدیمی اشتراک هم هنگام خواندن به flat مهاجرت داده می‌شوند.
+- **حذف mux قدیمی:** `mux` سطح‌بالا دیگر ساخته نمی‌شود (Xray آن را نادیده می‌گیرد) و `settings.multiplex` جدید اگر در کانفیگ ورودی باشد دست‌نخورده می‌ماند.
+- **تست:** همهٔ ۲۱ لینک یکتای پروفایل‌های واقعی (VLESS و Shadowsocks) و نمونه‌های VLESS/VMess/Trojan/Shadowsocks با `xray.exe run -test` نسخهٔ 26.12.22 بدون خطا بارگذاری شدند؛ ۱۸۰ تست پایتون پاس شد.
+- **پایداری بیلد:** نسخهٔ Xray در ورک‌فلوهای ویندوز و اسکریپت لینوکس روی `v26.12.22` پین شد تا انتشار ناگهانی نسخهٔ ناسازگار بعدی بیلد را نشکند.
+
+**نسخه:** همهٔ پلتفرم‌ها `1.7.29` (دسکتاپ `__version__` = 1.7.29؛ اندروید `versionName` = 1.7.29، `versionCode` = 52؛ MSIX = 1.7.29.0).
+
+---
+
 ## v1.7.28 — 2026-12-26
 
 **رفع نصب‌کنندهٔ ویندوز وقتی نسخهٔ قدیمی در حال اجراست:**

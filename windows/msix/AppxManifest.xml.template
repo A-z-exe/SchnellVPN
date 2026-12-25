@@ -5,7 +5,7 @@
     {{IDENTITY_NAME}}        Partner Center > App identity > Name
     {{PUBLISHER}}            Partner Center > App identity > Publisher (CN=...)
     {{PUBLISHER_DISPLAY_NAME}} Partner Center > App identity > Publisher display name
-    {{VERSION}}              four-part version, e.g. 1.7.28.0
+    {{VERSION}}              four-part version, e.g. 1.7.29.0
     {{DESCRIPTION}}          short package description
 -->
 <Package

@@ -83,14 +83,14 @@ def test_pin_is_skipped_when_tls_has_no_server_name():
     # address with an IP would make the certificate check fail.
     link = _json_outbound("example.com", server_name=None)
     config = build_config(link, resolved_address="93.184.216.34")
-    assert config["outbounds"][0]["settings"]["vnext"][0]["address"] == "example.com"
+    assert config["outbounds"][0]["settings"]["address"] == "example.com"
 
 
 def test_pin_is_applied_when_tls_keeps_a_server_name():
     link = _json_outbound("example.com", server_name="example.com")
     config = build_config(link, resolved_address="93.184.216.34")
     outbound = config["outbounds"][0]
-    assert outbound["settings"]["vnext"][0]["address"] == "93.184.216.34"
+    assert outbound["settings"]["address"] == "93.184.216.34"
     assert outbound["streamSettings"]["tlsSettings"]["serverName"] == "example.com"
 
 
@@ -101,4 +101,4 @@ def test_delay_probe_uses_the_same_safety_rules():
     )
     assert ports == [22000]
     # A private address is an ISP block page, not the node.
-    assert config["outbounds"][0]["settings"]["vnext"][0]["address"] == "example.com"
+    assert config["outbounds"][0]["settings"]["address"] == "example.com"
