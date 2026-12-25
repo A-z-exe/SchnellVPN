@@ -13,7 +13,7 @@
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.7.30"
+  !define APP_VERSION "1.7.31"
 !endif
 !ifndef APP_NAME
   !define APP_NAME "SchnellVPN"

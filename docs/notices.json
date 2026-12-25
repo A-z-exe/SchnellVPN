@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-7-30-2026",
+      "id": "update-to-1-7-31-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -10,17 +10,17 @@
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.29",
+      "max_version": "1.7.30",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۳۰",
-        "en": "Update to version 1.7.30",
-        "de": "Update auf Version 1.7.30"
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۳۱",
+        "en": "Update to version 1.7.31",
+        "de": "Update auf Version 1.7.31"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۷.۳۰ همان رفع خطای «Failed to start» هستهٔ Xray 26.12 (قالب flat برای VLESS، VMess، Trojan و Shadowsocks) را دارد و بسته‌بندی لینوکس را هم اصلاح می‌کند تا دانلود هستهٔ پین‌شده درست انجام شود. اگر نسخهٔ ۱.۷.۲۷/۱.۷.۲۸ را نصب کرده‌اید، این نسخه را نصب کنید تا اتصال دوباره کار کند.",
-        "en": "Version 1.7.30 keeps the Xray 26.12 \"Failed to start\" fix (flat outbound format for VLESS, VMess, Trojan and Shadowsocks) and also fixes Linux packaging so the pinned core download works. If you installed 1.7.27 or 1.7.28, update to this release so connecting works again.",
-        "de": "Version 1.7.30 enthält weiterhin die Korrektur des Xray-26.12-Fehlers \"Failed to start\" (flaches Outbound-Format für VLESS, VMess, Trojan und Shadowsocks) und behebt zusätzlich das Linux-Packaging, damit der Download der gepinnten Core-Version funktioniert. Nach 1.7.27/1.7.28 bitte auf diese Version aktualisieren."
+        "fa": "نسخهٔ ۱.۷.۳۱ آپدیت درون‌برنامه‌ای ویندوز را رفع می‌کند: نسخه‌های ۱.۷.۳۰ به‌اشتباه فایل SchnellVPN-Setup.exe را به‌جای SchnellVPN.exe دانلود می‌کردند و نصب‌کننده دو بار باز می‌شد و در نهایت خطا می‌داد. از این نسخه به بعد آپدیت درون‌برنامه‌ای فایل پرتابل درست را دانلود و بی‌صدا نصب می‌کند. اگر الان روی ۱.۷.۳۰ هستید، این نسخه را یک‌بار دستی نصب کنید؛ رفع خطای Xray 26.12 و اتصال هم در آن هست.",
+        "en": "Version 1.7.31 fixes the Windows in-app updater: 1.7.30 mistakenly downloaded SchnellVPN-Setup.exe instead of SchnellVPN.exe, so the installer UI appeared twice and then failed. From this version on, in-app update downloads the correct portable binary and installs it silently. If you are currently on 1.7.30, install this release manually once; it also includes the Xray 26.12 startup fix and working connections.",
+        "de": "Version 1.7.31 behebt das Windows-In-App-Update: 1.7.30 lud fälschlich SchnellVPN-Setup.exe statt SchnellVPN.exe herunter, sodass der Installer zweimal erschien und dann fehlschlug. Ab dieser Version lädt das In-App-Update die richtige portable Datei und installiert sie still. Wenn Sie aktuell auf 1.7.30 sind, installieren Sie diese Version einmal manuell; die Xray-26.12-Korrektur und funktionierende Verbindungen sind ebenfalls enthalten."
       }
     },
     {

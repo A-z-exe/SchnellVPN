@@ -74,6 +74,12 @@ def legacy_build() -> bool:
 def _asset_kind(name: str) -> Optional[str]:
     lower = name.lower()
     if lower.endswith(".exe"):
+        # Releases also ship "SchnellVPN-<version>-Setup.exe", an NSIS installer.
+        # It sorts before the portable exe in the release asset list and must
+        # never be self-installed as the app binary (the helper expects the
+        # portable exe to start and write its boot marker, not an installer UI).
+        if "setup" in lower:
+            return None
         return "win7" if "win7" in lower else "win"
     if lower.endswith(".appimage"):
         return "linux"

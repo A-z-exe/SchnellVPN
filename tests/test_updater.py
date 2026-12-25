@@ -544,3 +544,35 @@ def test_pick_release_without_a_checksum_asset_keeps_none():
     assert info is not None
     assert info.sha256_url is None
     assert info.sha256 is None
+
+
+def test_pick_release_never_self_installs_the_nsis_setup_exe():
+    release = _release(
+        "v1.7.31",
+        [
+            _asset("SchnellVPN-1.7.31-apk.apk"),
+            _asset("SchnellVPN-1.7.31-Setup.exe", "sha256:setup"),
+            _asset("SchnellVPN-Win7.exe", "sha256:win7"),
+            _asset("SchnellVPN.exe", "sha256:portable"),
+        ],
+    )
+    info = _updater.pick_release([release], "1.7.30")
+    assert info is not None
+    assert info.url.endswith("/SchnellVPN.exe")
+    assert info.sha256 == "portable"
+
+
+def test_pick_release_win7_skips_the_setup_exe_and_picks_the_win7_portable(monkeypatch):
+    monkeypatch.setattr(updater, "legacy_build", lambda: True)
+    release = _release(
+        "v1.7.31",
+        [
+            _asset("SchnellVPN-1.7.31-Setup.exe"),
+            _asset("SchnellVPN-Win7.exe", "sha256:win7"),
+            _asset("SchnellVPN.exe", "sha256:portable"),
+        ],
+    )
+    info = _updater.pick_release([release], "1.7.30")
+    assert info is not None
+    assert info.url.endswith("/SchnellVPN-Win7.exe")
+    assert info.sha256 == "win7"
