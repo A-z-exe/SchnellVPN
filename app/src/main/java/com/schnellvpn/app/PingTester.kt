@@ -106,6 +106,8 @@ object PingTester {
     }
 
     fun pingLink(link: String, network: Network? = null): Int? {
+        // ورودی‌های اطلاعاتی هرگز پینگ نمی‌شوند (نباید به دامنه‌های info وصل شویم).
+        if (ServerListOps.isInfoLink(link)) return null
         val (host, port) = XrayConfigBuilder.endpointOf(link) ?: return null
         if (isLocalHost(host)) return 0
 

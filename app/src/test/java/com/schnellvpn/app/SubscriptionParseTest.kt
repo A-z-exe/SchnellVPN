@@ -107,6 +107,43 @@ class SubscriptionParseTest {
     }
 
     @Test
+    fun twoInfoEntriesWithSameOutboundAndDifferentRemarksSurviveRefresh() {
+        val json = """[
+          {"remarks":"Tch-shop · v4.1.6","outbounds":[
+            {"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"info.example.com","port":1030,
+              "users":[{"id":"$uuid","encryption":"none"}]}]},
+             "streamSettings":{"network":"xhttp","security":"none"}}]},
+          {"remarks":"45.36 GB · 12 days","outbounds":[
+            {"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"info.example.com","port":1030,
+              "users":[{"id":"$uuid","encryption":"none"}]}]},
+             "streamSettings":{"network":"xhttp","security":"none"}}]},
+          {"remarks":"Real","outbounds":[
+            {"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"node.example.ir","port":443,
+              "users":[{"id":"$uuid","encryption":"none"}]}]}}]}
+        ]"""
+        val first = SubscriptionFetcher.parseContent(json)
+        assertEquals(3, first.size)
+        assertEquals(listOf("Tch-shop · v4.1.6", "45.36 GB · 12 days", "Real"), first.map { it.name })
+        assertTrue(ServerListOps.isInfoLink(first[0].link))
+        assertTrue(ServerListOps.isInfoLink(first[1].link))
+        // both info links point at the exact same outbound
+        assertEquals(first[0].link, first[1].link)
+
+        // refreshing the same JSON must keep both info entries and the real one
+        val updated = SubscriptionFetcher.parseContent(json).map { it.copy(source = "https://sub.example") }
+        val merged = ServerListOps.mergeRefresh(first.map { it.copy(source = "https://sub.example") }, mapOf("https://sub.example" to updated))
+        assertEquals(3, merged.size)
+        assertEquals(listOf("Tch-shop · v4.1.6", "45.36 GB · 12 days", "Real"), merged.map { it.name })
+
+        // and tidying the profile must not collapse them either
+        val tidied = ProfileOps.tidy(
+            ServerProfile(1, "p", merged, 3, listOf("https://sub.example"))
+        )
+        assertEquals(3, tidied.servers.size)
+        assertEquals(3, tidied.selectedServerId)
+    }
+
+    @Test
     fun emptyAndUnparseableBodiesGiveEmptyList() {
         assertTrue(SubscriptionFetcher.parseContent("").isEmpty())
         assertTrue(SubscriptionFetcher.parseContent("   \n  ").isEmpty())

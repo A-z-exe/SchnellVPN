@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-7-22-2026",
+      "id": "update-to-1-7-25-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -10,17 +10,17 @@
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.23",
+      "max_version": "1.7.24",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۴",
-        "en": "Update to version 1.7.24",
-        "de": "Update auf Version 1.7.24"
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۵",
+        "en": "Update to version 1.7.25",
+        "de": "Update auf Version 1.7.25"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۷.۲۴ برنامه را برای انتشار در گوگل‌پلی و مایکروسافت استور آماده می‌کند: بستهٔ AAB مخصوص پلی (با به‌روزرسانی رسمی Play و بدون آپدیتر APK، بدون قابلیت Accessibility و بدون دکمهٔ خرید بیرونی)، بستهٔ MSIX مخصوص استور مایکروسافت (بدون آپدیتر گیت‌هاب و بدون خرید بیرونی) و نسخه‌های گیت‌هاب با همهٔ امکانات قبلی. هیچ قابلیت اتصال یا پروفایلی حذف نشده است. همچنین یک خطای ساخت بستهٔ MSIX (قالب مانیفست) رفع شد.",
-        "en": "Version 1.7.24 prepares the app for Google Play and the Microsoft Store: a Play AAB (Play In-App Updates, no APK self-updater, no Accessibility trigger, no external checkout), a Microsoft Store MSIX (no GitHub updater, no external checkout) and the GitHub builds with every previous feature. No connection or profile feature was removed. Also fixed an MSIX packaging error (manifest template placeholder).",
-        "de": "Version 1.7.24 bereitet die App auf Google Play und den Microsoft Store vor: ein Play-AAB (Play In-App Updates, kein APK-Selbstupdater, kein Accessibility-Trigger, kein externer Checkout), ein Microsoft-Store-MSIX (kein GitHub-Updater, kein externer Checkout) sowie die GitHub-Builds mit allen bisherigen Funktionen. Keine Verbindungs- oder Profilfunktion wurde entfernt. Außerdem wurde ein MSIX-Paketfehler (Manifest-Vorlage) behoben."
+        "fa": "نسخهٔ ۱.۷.۲۵ گزارش دقیق حجم مصرفی، اندازه‌گیری تأخیر واقعی (Real Delay) برای انتخاب هوشمند و اتصال، محافظت از آیتم‌های اطلاعاتی info.* (هرگز پینگ یا اتصال نمی‌شوند و هر دو مورد پس از بروزرسانی اشتراک حفظ می‌شوند) و رفع نمایش تأخیر ساختگی ۴ میلی‌ثانیه‌ای بعد از اتصال را اضافه می‌کند.",
+        "en": "Version 1.7.25 brings accurate usage reporting, real-delay measurement for smart selection and connection, protection for info.* account entries (never pinged or connected; both entries preserved after subscription refresh) and fixes the fake ~4 ms latency after connecting.",
+        "de": "Version 1.7.25 bringt eine genaue Verbrauchsanzeige, echte Latenzmessung (Real Delay) für Serverauswahl und Verbindung, Schutz der info.*-Kontoeinträge (werden nie gepingt oder verbunden; beide Einträge bleiben nach Abo-Aktualisierung erhalten) sowie die Korrektur der falschen ~4-ms-Latenz nach dem Verbinden."
       }
     },
     {

@@ -1,13 +1,17 @@
 package com.schnellvpn.app
 
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
-import java.net.URL
+import java.net.SocketTimeoutException
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 /**
  * بررسی واقعی عبور دیتا از تونل + اندازه‌گیری تأخیر.
@@ -16,24 +20,32 @@ import java.net.URL
  * اشتباه باشد و دیتا رد نشود. این کلاس از طریق SOCKS محلی Xray یک درخواست
  * واقعی می‌فرستد تا هم سالم بودن مسیر و هم تأخیر واقعی آن اندازه‌گیری شود.
  *
+ * مهم: اتصال از طریق SOCKS5 **دستی** انجام می‌شود (نه HttpURLConnection) تا
+ * مطمئن باشیم ترافیک واقعاً از پورت محلی Xray و سرور راه دور عبور می‌کند.
+ * HttpURLConnection روی بعضی نسخه‌های اندروید پروکسی SOCKS را نادیده می‌گرفت و
+ * درخواست مستقیم (خارج از تونل) با عدد الکی ۱-۲ میلی‌ثانیه موفق می‌شد.
+ *
  * نکته‌ی سرعت: [timeoutMs] یک «بودجه‌ی کل» است، نه زمان هر تلاش. هدف‌ها هم
  * سبک انتخاب شده‌اند (generate_204) تا یک رفت‌وبرگشت سریع اندازه‌گیری شود.
- * قبلاً اولین هدف 1.1.1.1 بود که در بسیاری از شبکه‌ها کند/مسدود است و باعث
- * می‌شد زمان اتصال و پینگ الکی چند ثانیه شود.
  */
 object TunnelProbe {
 
+    private data class HttpTarget(val host: String, val port: Int, val path: String)
+
     private val HTTP_ENDPOINTS = listOf(
-        "https://www.gstatic.com/generate_204",   // هدف استاندارد تست تأخیر
-        "https://cp.cloudflare.com/generate_204",
-        "https://1.1.1.1/"                        // بدون نیاز به DNS
+        HttpTarget("www.gstatic.com", 443, "/generate_204"),   // هدف استاندارد تست تأخیر
+        HttpTarget("cp.cloudflare.com", 443, "/generate_204"),
+        HttpTarget("1.1.1.1", 443, "/")                        // بدون نیاز به DNS
     )
 
-    private val TCP_TARGETS = listOf(
-        "1.1.1.1" to 443,
-        "8.8.8.8" to 53,
-        "9.9.9.9" to 53
-    )
+    /**
+     * «تأخیر واقعی» فقط با یک درخواست HTTPS کامل از داخل تونل اندازه‌گیری می‌شود.
+     *
+     * قبلاً اگر HTTPS جواب نمی‌داد یک TCP CONNECT خالی از داخل SOCKS زده
+     * می‌شد؛ ولی Xray به محض پذیرش SOCKS ممکن است قبل از برقراری اتصال واقعی
+     * به مقصد پاسخ موفق بدهد و آن مسیر عدد الکی ۴ms برمی‌گرداند. برای همین
+     * TCP-only fallback حذف شده و ملاک موفقیت/تأخیر، پاسخ واقعی HTTP است.
+     */
 
     /**
      * بودجهٔ پیش‌فرض یک کاوش (1.6.9: 3000ms).
@@ -49,50 +61,200 @@ object TunnelProbe {
      * کل زمان صرف‌شده هرگز از [timeoutMs] بیشتر نمی‌شود.
      */
     fun probeWithLatency(socksPort: Int, timeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS): Long? {
-        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
-        val deadline = System.currentTimeMillis() + timeoutMs
+        val deadline = System.nanoTime() + timeoutMs.toLong() * 1_000_000L
 
-        // ۱) یک درخواست HTTP واقعی از داخل تونل (سریع‌ترین هدف اول)
-        for (urlStr in HTTP_ENDPOINTS) {
-            val left = (deadline - System.currentTimeMillis()).toInt()
+        // ۱) یک درخواست HTTPS واقعی از داخل تونل (سریع‌ترین هدف اول)
+        //    هر هدف سهم محدودی از بودجه دارد تا یک هدف مسدود کل بودجه را نبلعد؛
+        //    ولی برای بودجه‌های بزرگ‌تر (اتصال/Real Delay) سهم هر هدف بیشتر است
+        //    تا handshake سرد روی موبایل ایران الکی Timeout نشود.
+        val perTarget = if (timeoutMs >= 4000) minOf(timeoutMs / 2, 4000) else 1500
+        for (target in HTTP_ENDPOINTS) {
+            val left = remainingMs(deadline)
             if (left < 350) break
-            // مثل 1.6.9: هر هدف حداکثر 1500ms تا یک هدف مسدود کل بودجه را نبلعد.
-            val perTry = minOf(left, 1500)
-            val started = System.currentTimeMillis()
+            val perTry = minOf(left, perTarget)
+            val started = System.nanoTime()
+            val attemptDeadline = started + perTry.toLong() * 1_000_000L
             try {
-                val conn = URL(urlStr).openConnection(proxy) as HttpURLConnection
-                conn.connectTimeout = perTry
-                conn.readTimeout = perTry
-                conn.instanceFollowRedirects = false
-                conn.requestMethod = "GET"
-                val code = conn.responseCode
-                try { conn.inputStream?.close() } catch (_: Exception) { }
-                conn.disconnect()
-                if (code in 200..399) return (System.currentTimeMillis() - started).coerceAtLeast(1L)
+                socks5Connect(socksPort, target.host, target.port, perTry).use { tunnel ->
+                    val tls = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                        .createSocket(tunnel, target.host, target.port, true) as SSLSocket
+                    tls.use { ssl ->
+                        ssl.useClientMode = true
+                        val params = ssl.sslParameters
+                        params.endpointIdentificationAlgorithm = "HTTPS"
+                        if (!isIpLiteral(target.host)) {
+                            params.serverNames = listOf(SNIHostName(target.host))
+                        }
+                        ssl.sslParameters = params
+                        ssl.soTimeout = remainingMs(attemptDeadline).coerceAtLeast(1)
+                        ssl.startHandshake()
+
+                        val request = "GET ${target.path} HTTP/1.1\r\n" +
+                            "Host: ${target.host}\r\n" +
+                            "User-Agent: SchnellVPN\r\n" +
+                            "Accept: */*\r\n" +
+                            "Connection: close\r\n\r\n"
+                        ssl.outputStream.write(request.toByteArray(Charsets.US_ASCII))
+                        ssl.outputStream.flush()
+
+                        val statusLine = readStatusLine(ssl, attemptDeadline)
+                        val code = parseHttpStatusCode(statusLine)
+                        if (code != null && code in 200..399) {
+                            return elapsedMs(started)
+                        }
+                    }
+                }
             } catch (_: Exception) {
                 // سراغ اندپوینت بعدی می‌رویم
             }
         }
 
-        // ۲) اگر HTTP بسته بود، یک TCP CONNECT ساده از داخل تونل
-        for ((host, port) in TCP_TARGETS) {
-            val left = (deadline - System.currentTimeMillis()).toInt()
-            if (left < 250) break
-            val started = System.currentTimeMillis()
-            try {
-                Socket(proxy).use { s ->
-                    s.connect(InetSocketAddress(host, port), minOf(left, 3000))
-                    if (s.isConnected) return (System.currentTimeMillis() - started).coerceAtLeast(1L)
-                }
-            } catch (_: Exception) {
-                // سراغ هدف بعدی می‌رویم
-            }
-        }
         return null
     }
 
     fun probe(socksPort: Int, timeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS): Boolean =
         probeWithLatency(socksPort, timeoutMs) != null
+
+    private fun remainingMs(deadlineNanos: Long): Int =
+        ((deadlineNanos - System.nanoTime()) / 1_000_000L)
+            .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+
+    private fun elapsedMs(startedNanos: Long): Long =
+        ((System.nanoTime() - startedNanos) / 1_000_000L).coerceAtLeast(1L)
+
+    private fun isIpLiteral(host: String): Boolean =
+        Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(host) || host.contains(':')
+
+    /**
+     * Opens a TCP socket to 127.0.0.1:[proxyPort], performs the SOCKS5 no-auth
+     * handshake and CONNECT to [targetHost]:[targetPort]. The target hostname is
+     * sent as a domain name (ATYP=3) so DNS resolution also happens remotely.
+     * Throws on any failure; the caller owns the returned connected socket.
+     */
+    internal fun socks5Connect(
+        proxyPort: Int,
+        targetHost: String,
+        targetPort: Int,
+        timeoutMs: Int
+    ): Socket {
+        val socket = Socket()
+        val deadline = System.nanoTime() + timeoutMs.coerceAtLeast(1).toLong() * 1_000_000L
+        try {
+            socket.tcpNoDelay = true
+            socket.soTimeout = timeoutMs.coerceAtLeast(1)
+            socket.connect(InetSocketAddress("127.0.0.1", proxyPort), timeoutMs.coerceAtLeast(1))
+
+            val out = socket.getOutputStream()
+            val input = socket.getInputStream()
+
+            // Greeting: VER=5, NMETHODS=1, METHOD=0 (no auth)
+            out.write(byteArrayOf(0x05, 0x01, 0x00))
+            out.flush()
+            val greeting = readExactly(input, socket, 2, deadline)
+            if (greeting[0].toInt() != 0x05 || greeting[1].toInt() != 0x00) {
+                throw IOException("SOCKS5 authentication rejected")
+            }
+
+            out.write(encodeSocks5ConnectRequest(targetHost, targetPort))
+            out.flush()
+            readSocks5Reply(input, socket, deadline)
+
+            socket.soTimeout = timeoutMs.coerceAtLeast(1) // caller sets its own timeouts
+            return socket
+        } catch (t: Throwable) {
+            try { socket.close() } catch (_: Throwable) { }
+            throw if (t is IOException) t
+            else IOException("SOCKS5 connect failed: ${t.message}", t)
+        }
+    }
+
+    internal fun encodeSocks5ConnectRequest(host: String, port: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(0x05) // VER
+        out.write(0x01) // CMD = CONNECT
+        out.write(0x00) // RSV
+        val ipv4 = parseIpv4(host)
+        if (ipv4 != null) {
+            out.write(0x01) // ATYP = IPv4
+            out.write(ipv4)
+        } else {
+            val bytes = host.toByteArray(Charsets.UTF_8)
+            require(bytes.isNotEmpty() && bytes.size <= 255) { "Invalid SOCKS5 host" }
+            out.write(0x03) // ATYP = domain name
+            out.write(bytes.size)
+            out.write(bytes)
+        }
+        out.write((port shr 8) and 0xFF)
+        out.write(port and 0xFF)
+        return out.toByteArray()
+    }
+
+    private fun parseIpv4(host: String): ByteArray? {
+        val parts = host.split('.')
+        if (parts.size != 4) return null
+        val bytes = ByteArray(4)
+        for (i in 0 until 4) {
+            val part = parts[i]
+            if (part.isEmpty() || part.length > 3 || !part.all { it.isDigit() }) return null
+            val value = part.toIntOrNull() ?: return null
+            if (value !in 0..255) return null
+            bytes[i] = value.toByte()
+        }
+        return bytes
+    }
+
+    private fun readSocks5Reply(input: InputStream, socket: Socket, deadline: Long) {
+        val head = readExactly(input, socket, 4, deadline)
+        if (head[0].toInt() != 0x05) throw IOException("Not a SOCKS5 reply")
+        if (head[1].toInt() != 0x00) throw IOException("SOCKS5 connect failed (rep=${head[1]})")
+        val addrLen = when (head[3].toInt() and 0xFF) {
+            0x01 -> 4
+            0x04 -> 16
+            0x03 -> readExactly(input, socket, 1, deadline)[0].toInt() and 0xFF
+            else -> throw IOException("Bad SOCKS5 address type")
+        }
+        readExactly(input, socket, addrLen + 2, deadline) // BND.ADDR + BND.PORT
+    }
+
+    private fun readExactly(
+        input: InputStream,
+        socket: Socket,
+        count: Int,
+        deadline: Long
+    ): ByteArray {
+        val out = ByteArray(count)
+        var read = 0
+        while (read < count) {
+            val left = remainingMs(deadline)
+            if (left <= 0) throw SocketTimeoutException("SOCKS5 deadline")
+            socket.soTimeout = left
+            val r = input.read(out, read, count - read)
+            if (r < 0) throw IOException("SOCKS5 connection closed")
+            read += r
+        }
+        return out
+    }
+
+    private fun readStatusLine(socket: Socket, deadline: Long): String {
+        val input = socket.getInputStream()
+        val buf = ByteArrayOutputStream()
+        while (buf.size() < 512) {
+            val left = remainingMs(deadline)
+            if (left <= 0) throw SocketTimeoutException("HTTP status deadline")
+            socket.soTimeout = left
+            val b = input.read()
+            if (b < 0) break
+            if (b == '\n'.code) break
+            if (b != '\r'.code) buf.write(b)
+        }
+        return buf.toString("US-ASCII")
+    }
+
+    internal fun parseHttpStatusCode(statusLine: String): Int? {
+        val parts = statusLine.trim().split(' ', limit = 3)
+        if (parts.size < 2 || !parts[0].startsWith("HTTP/")) return null
+        return parts[1].toIntOrNull()?.takeIf { it in 100..599 }
+    }
 
     /**
      * DIAGNOSTIC UDP/QUIC test: does UDP traffic flow through the tunnel?

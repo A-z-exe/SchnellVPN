@@ -140,9 +140,9 @@ object SubscriptionFetcher {
             val name = remarkOf(link).ifEmpty {
                 XrayConfigBuilder.endpointOf(link)?.first ?: "Server ${servers.size + 1}"
             }
-            // کانفیگ‌های لوکال (127.0.0.1) ممکن است لینک یکسان و نام متفاوت داشته باشند؛
-            // کاربر انتظار دارد همه‌شان جدا نمایش داده شوند.
-            val key = if (ServerListOps.isLocalLink(link)) "$link|$name" else link
+            // کانفیگ‌های لوکال (127.0.0.1) و ورودی‌های اطلاعاتی (info.*) ممکن است لینک
+            // یکسان و نام متفاوت داشته باشند؛ کاربر انتظار دارد همه‌شان جدا نمایش داده شوند.
+            val key = if (ServerListOps.isLocalLink(link) || ServerListOps.isInfoLink(link)) "$link|$name" else link
             if (!seen.add(key)) continue
             servers.add(VpnServer(servers.size + 1, "🌐", name, labelOf(outbound), link, null))
         }

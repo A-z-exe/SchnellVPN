@@ -98,6 +98,20 @@ object XrayConfigBuilder {
             put("domainStrategy", "AsIs")
         })
 
+        // Outbound traffic counters for libv2ray's queryAllOutboundTrafficStats().
+        // Used as a fallback when hev-socks5-tunnel's counters stay at zero.
+        root.put("stats", JSONObject())
+        root.put("policy", JSONObject().apply {
+            put("levels", JSONObject().put("0", JSONObject().apply {
+                put("statsUserUplink", true)
+                put("statsUserDownlink", true)
+            }))
+            put("system", JSONObject().apply {
+                put("statsOutboundUplink", true)
+                put("statsOutboundDownlink", true)
+            })
+        })
+
         return root.toString(2)
     }
 
@@ -115,7 +129,7 @@ object XrayConfigBuilder {
 
         links.forEachIndexed { i, link ->
             val host = try { endpointOf(link)?.first } catch (e: Exception) { null }
-            val outbound = if (host == null || isLocalH(host)) null else
+            val outbound = if (host == null || isLocalH(host) || ServerListOps.isInfoHost(host)) null else
                 try { parseOutbound(link) } catch (e: Exception) { null }
 
             if (outbound == null) {

@@ -99,11 +99,69 @@ class ServerListOpsTest {
     }
 
     @Test
+    fun distinctInfoEntriesWithTheSameLinkAreKeptSeparate() {
+        val infoA = VpnServer(1, "🌐", "Tch-shop · v4.1.6", "VLESS", infoLink, null, urlA)
+        val infoB = VpnServer(2, "🌐", "45.36 GB · 0 days", "VLESS", infoLink, null, urlA)
+        val real = VpnServer(3, "🌐", "real", "VLESS", realLink, null, urlA)
+
+        val tidied = ProfileOps.tidy(ServerProfile(1, "p", listOf(infoA, infoB, real), 3, listOf(urlA)))
+        assertEquals(3, tidied.servers.size)
+        assertEquals(listOf("Tch-shop · v4.1.6", "45.36 GB · 0 days", "real"), tidied.servers.map { it.name })
+        assertEquals(3, tidied.selectedServerId)
+
+        // a refresh returning the same two info entries must not collapse them into one
+        val merged = ServerListOps.mergeRefresh(
+            listOf(infoA, infoB, real),
+            mapOf(urlA to listOf(infoA, infoB, real))
+        )
+        assertEquals(3, merged.size)
+        assertEquals(listOf("Tch-shop · v4.1.6", "45.36 GB · 0 days", "real"), merged.map { it.name })
+    }
+
+    @Test
     fun selectionFallsBackToFirstWhenLinkIsGone() {
         val (list, selected) = ServerListOps.renumber(listOf(srv(7, "x"), srv(9, "y")), "missing")
         assertEquals(listOf(1, 2), list.map { it.id })
         assertEquals(1, selected)
         assertEquals(-1, ServerListOps.renumber(emptyList(), null).second)
+    }
+
+    private val infoLink = "vless://11111111-2222-3333-4444-555555555555@info.chapjavan.ir:1030?type=xhttp#info"
+    private val dotInfoLink = "vless://11111111-2222-3333-4444-555555555555@panel.example.info:443?type=tcp&security=tls#info2"
+    private val realLink = "vless://11111111-2222-3333-4444-555555555555@node.example.ir:8080?type=tcp&security=reality#real"
+
+    @Test
+    fun infoDomainsAreDetectedByHost() {
+        assertTrue(ServerListOps.isInfoLink(infoLink))
+        assertTrue(ServerListOps.isInfoLink(dotInfoLink))
+        assertTrue(ServerListOps.isInfoHost("INFO.Example.COM."))
+        assertFalse(ServerListOps.isInfoLink(realLink))
+        assertFalse(ServerListOps.isInfoHost("infonet.example.com"))
+        assertFalse(ServerListOps.isInfoHost(""))
+    }
+
+    @Test
+    fun infoEntriesAreNeverSelectedForConnection() {
+        // even when the first entry is an info entry, selection falls to the first real server
+        val (numbered, selected) = ServerListOps.renumber(
+            listOf(srv(1, infoLink), srv(2, realLink)),
+            null
+        )
+        assertEquals(listOf(1, 2), numbered.map { it.id })
+        assertEquals(2, selected)
+
+        // an explicit info link is rejected as a selection target
+        val (_, selected2) = ServerListOps.renumber(listOf(srv(1, infoLink), srv(2, realLink)), infoLink)
+        assertEquals(2, selected2)
+
+        // applyPings keeps the real server selected even if info was selected before
+        val (sorted, newSelected) = ServerListOps.applyPings(
+            listOf(srv(1, infoLink), srv(2, realLink)),
+            mapOf(1 to null, 2 to 120),
+            infoLink
+        )
+        assertEquals(listOf(infoLink, realLink), sorted.map { it.link })
+        assertEquals(2, newSelected)
     }
 
     @Test

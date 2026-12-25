@@ -67,6 +67,9 @@ object RealDelayTester {
         servers.forEachIndexed { i, s ->
             if (PingTester.isLocalLink(s.link)) {
                 result[s.id] = 0
+            } else if (ServerListOps.isInfoLink(s.link)) {
+                // ورودی اطلاعات حساب — نه پینگ می‌شود نه در هسته‌ی موقت تست می‌شود.
+                result[s.id] = null
             } else {
                 remoteIdx.add(i)
                 links.add(s.link)

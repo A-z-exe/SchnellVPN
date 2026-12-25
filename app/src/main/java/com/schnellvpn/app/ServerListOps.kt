@@ -10,11 +10,11 @@ object ServerListOps {
 
     /** Appends servers whose link isn't in [existing] yet; new ids continue after the current max. */
     fun addUnique(existing: List<VpnServer>, incoming: List<VpnServer>, source: String): List<VpnServer> {
-        val seen = existing.map { it.link }.toHashSet()
+        val seen = existing.map { linkKey(it) }.toHashSet()
         var nextId = (existing.maxOfOrNull { it.id } ?: 0) + 1
         val out = ArrayList<VpnServer>(existing)
         for (s in incoming) {
-            if (!seen.add(s.link)) continue
+            if (!seen.add(linkKey(s))) continue
             out.add(s.copy(id = nextId++, source = source))
         }
         return out
@@ -51,9 +51,14 @@ object ServerListOps {
         return out
     }
 
-    /** کلید حذف تکراری: کانفیگ‌های لوکال با نام متفاوت باید جدا بمانند. */
+    /**
+     * کلید حذف تکراری: کانفیگ‌های لوکال و ورودی‌های اطلاعاتی با نام متفاوت
+     * باید جدا بمانند (مثلاً دو ورودی info با لینک یکسان که یکی نام فروشگاه
+     * و دیگری حجم/روز باقی‌مانده را نشان می‌دهد).
+     */
     fun linkKey(server: VpnServer): String =
-        if (isLocalLink(server.link)) server.link + "|" + server.name else server.link
+        if (isLocalLink(server.link) || isInfoLink(server.link)) server.link + "|" + server.name
+        else server.link
 
     private fun dupKey(s: VpnServer): String = linkKey(s)
 
@@ -70,6 +75,25 @@ object ServerListOps {
      * لیست می‌مانند — همان رفتار دسکتاپ.
      */
     fun isInfoPinned(link: String): Boolean = link.lowercase().contains("info.")
+
+    /**
+     * آیا میزبان این آدرس یک دامنه‌ی اطلاعاتی است (`info.*` یا `*.info`)؟
+     * این‌ها فقط اطلاعات حساب کاربر را نشان می‌دهند و هرگز نباید پینگ یا برای
+     * انتقال دیتا به آن‌ها وصل شد.
+     */
+    fun isInfoHost(host: String): Boolean {
+        val h = host.trim().trimEnd('.').lowercase()
+        return h.isNotEmpty() && h.split('.').any { it == "info" }
+    }
+
+    fun isInfoLink(link: String): Boolean {
+        return try {
+            val host = XrayConfigBuilder.endpointOf(link)?.first ?: return false
+            isInfoHost(host)
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     /**
      * `info.` ها اول، بعد لوکال (127.0.0.1)، بعد کمترین پینگ، و بدون پاسخ (null) آخر.
@@ -90,7 +114,9 @@ object ServerListOps {
     /** Re-assigns ids 1..n in list order. Returns the list and the new id of [selectedLink] (or the first server). */
     fun renumber(list: List<VpnServer>, selectedLink: String?): Pair<List<VpnServer>, Int> {
         val numbered = list.mapIndexed { i, s -> s.copy(id = i + 1) }
-        val selected = numbered.firstOrNull { it.link == selectedLink }?.id
+        // ورودی‌های اطلاعاتی (info.* / *.info) قابل انتخاب برای اتصال نیستند.
+        val selected = numbered.firstOrNull { it.link == selectedLink && !isInfoLink(it.link) }?.id
+            ?: numbered.firstOrNull { !isInfoLink(it.link) }?.id
             ?: numbered.firstOrNull()?.id
             ?: -1
         return numbered to selected

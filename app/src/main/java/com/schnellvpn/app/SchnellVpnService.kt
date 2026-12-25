@@ -49,6 +49,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private var tunPfd: ParcelFileDescriptor? = null
+    @Volatile
     private var coreController: CoreController? = null
     private var statsJob: Job? = null
     private var healthJob: Job? = null
@@ -106,7 +107,13 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 // within ~5s or Android kills the app (ForegroundServiceDidNotStartInTimeException).
                 enterForeground("در حال اتصال…")
                 val link = intent.getStringExtra(EXTRA_LINK)
-                if (!link.isNullOrEmpty()) {
+                if (!link.isNullOrEmpty() && ServerListOps.isInfoLink(link)) {
+                    // ورودی‌های info فقط اطلاعات حساب‌اند و هرگز نباید برای انتقال دیتا وصل شوند.
+                    Log.w(TAG, "Refusing to connect to info-only entry")
+                    VpnStatus.setLastError("این مورد اطلاعات حساب است، سرور اتصال نیست")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                } else if (!link.isNullOrEmpty()) {
                     failoverTried.clear()
                     lastFailoverServer = null
                     startVpn(link)
@@ -139,6 +146,11 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun startVpn(link: String) {
+        if (ServerListOps.isInfoLink(link)) {
+            Log.w(TAG, "Refusing to start VPN for info-only entry")
+            VpnStatus.setLastError("این مورد اطلاعات حساب است، سرور اتصال نیست")
+            return
+        }
         if (isConnected.get() || !isConnecting.compareAndSet(false, true)) {
             Log.w(TAG, "Already connected/connecting")
             return
@@ -420,7 +432,8 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 it.link.isNotBlank() &&
                     it.link != oldLink &&
                     it.link !in failoverTried &&
-                    !ServerListOps.isLocalLink(it.link)
+                    !ServerListOps.isLocalLink(it.link) &&
+                    !ServerListOps.isInfoLink(it.link)
             }
             .sortedBy { it.pingMs ?: Int.MAX_VALUE }
             .firstOrNull() ?: return false
@@ -456,29 +469,66 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
             var lastRx = 0L
             var lastAt = System.currentTimeMillis()
             var lastNotifAt = 0L
+            val xrayTotals = XrayOutboundStats.Accumulator()
+            var hevZeroPolls = 0
+            var loggedSource = false
             while (isActive && isConnected.get()) {
                 val interactive = screenInteractive()
+
+                // Xray outbound counters: libv2ray resets them on each query, so it
+                // returns a delta that we accumulate here. Fallback for devices where
+                // the hev JNI counters stay at zero.
+                val controller = coreController
+                if (controller != null) {
+                    try {
+                        xrayTotals.addAndGet(controller.queryAllOutboundTrafficStats())
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "xray stats: ${t.message}")
+                    }
+                }
+
                 // hev: [txPackets, txBytes, rxPackets, rxBytes] (cumulative since start)
                 val s = HevBridge.getStats()
-                if (s != null && s.size >= 4) {
-                    val tx = s[1]
-                    val rx = s[3]
-                    VpnStatus.setTxRx(tx, rx)
+                val hevTx = if (s != null && s.size >= 4) s[1].coerceAtLeast(0L) else 0L
+                val hevRx = if (s != null && s.size >= 4) s[3].coerceAtLeast(0L) else 0L
+                val hevHasData = hevTx + hevRx > 0L
 
-                    val now = System.currentTimeMillis()
-                    val dtMs = (now - lastAt).coerceAtLeast(1L)
-                    val delta = (tx - lastTx).coerceAtLeast(0L) + (rx - lastRx).coerceAtLeast(0L)
-                    val speed = delta * 1000L / dtMs // bytes/sec
-                    lastTx = tx; lastRx = rx; lastAt = now
+                val tx: Long
+                val rx: Long
+                if (hevHasData) {
+                    tx = hevTx
+                    rx = hevRx
+                    hevZeroPolls = 0
+                } else {
+                    tx = xrayTotals.tx
+                    rx = xrayTotals.rx
+                    hevZeroPolls++
+                }
 
-                    // Notification rebuilds are throttled and skipped entirely while
-                    // the screen is off; the live UI keeps getting VpnStatus updates.
-                    if (interactive && now - lastNotifAt >= NOTIF_REFRESH_MIN_MS) {
-                        val started = VpnStatus.connectStartMillis.value
-                        val secs = if (started > 0L) ((now - started) / 1000L).toInt() else 0
-                        updateNotificationRich(secs, speed, tx + rx)
-                        lastNotifAt = now
-                    }
+                if (!loggedSource && tx + rx > 0L) {
+                    loggedSource = true
+                    val source = if (hevHasData) "hev" else "xray"
+                    Log.d(TAG, "stats source=$source tx=$tx rx=$rx")
+                    XrayLogBuffer.record("stats", "source=$source tx=$tx rx=$rx")
+                }
+                if (hevZeroPolls == 4 && xrayTotals.tx + xrayTotals.rx > 0L) {
+                    Log.w(TAG, "hev stats still zero; using Xray outbound counters (${xrayTotals.tx + xrayTotals.rx} B)")
+                }
+
+                VpnStatus.setTxRx(tx, rx)
+                val now = System.currentTimeMillis()
+                val dtMs = (now - lastAt).coerceAtLeast(1L)
+                val delta = (tx - lastTx).coerceAtLeast(0L) + (rx - lastRx).coerceAtLeast(0L)
+                val speed = delta * 1000L / dtMs // bytes/sec
+                lastTx = tx; lastRx = rx; lastAt = now
+
+                // Notification rebuilds are throttled and skipped entirely while
+                // the screen is off; the live UI keeps getting VpnStatus updates.
+                if (interactive && now - lastNotifAt >= NOTIF_REFRESH_MIN_MS) {
+                    val started = VpnStatus.connectStartMillis.value
+                    val secs = if (started > 0L) ((now - started) / 1000L).toInt() else 0
+                    updateNotificationRich(secs, speed, tx + rx)
+                    lastNotifAt = now
                 }
                 delay(if (interactive) STATS_INTERVAL_MS else STATS_INTERVAL_SCREEN_OFF_MS)
             }

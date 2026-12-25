@@ -143,7 +143,6 @@ class MainActivity : ComponentActivity() {
     private var connected by mutableStateOf(false)
     private var connecting by mutableStateOf(false)
     private var durationSec by mutableStateOf(0)
-    private var dataMB by mutableStateOf(0f)
     private var subLink by mutableStateOf("")
     private var searchQuery by mutableStateOf("")
     private var toastText by mutableStateOf<String?>(null)
@@ -265,7 +264,8 @@ class MainActivity : ComponentActivity() {
         if (active != null) {
             servers.addAll(active.servers)
             selectedServerId = active.selectedServerId
-                .takeIf { id -> active.servers.any { it.id == id } }
+                .takeIf { id -> active.servers.any { it.id == id && !ServerListOps.isInfoLink(it.link) } }
+                ?: active.servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.id
                 ?: active.servers.firstOrNull()?.id ?: -1
             subLink = active.subscriptionUrls.firstOrNull() ?: ""
         }
@@ -295,7 +295,7 @@ class MainActivity : ComponentActivity() {
                         connected = svc
                         // هر زمان وضعیت نهایی شد، «در حال اتصال» باید پاک شود
                         connecting = false
-                        if (!svc) { durationSec = 0; dataMB = 0f }
+                        if (!svc) { durationSec = 0 }
                     }
                     if (svcConnecting != connecting) connecting = svcConnecting
                     VpnStatus.lastError.value?.let { err ->
@@ -326,14 +326,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // تایمر مدت اتصال و حجم مصرفی، فقط وقتی واقعاً متصلیم
+            // تایمر مدت اتصال، فقط وقتی واقعاً متصلیم
+            // (حجم مصرفی مستقیم از VpnStatus خوانده می‌شود تا همیشه تازه بماند.)
             LaunchedEffect(connected) {
                 if (connected) {
-                    durationSec = 0; dataMB = 0f
+                    durationSec = 0
                     while (connected) {
                         delay(1000)
                         durationSec++
-                        dataMB = VpnStatus.totalMB
                     }
                 }
             }
@@ -411,7 +411,7 @@ class MainActivity : ComponentActivity() {
                                             connected = connected,
                                             connecting = connecting,
                                             durationSec = durationSec,
-                                            dataMB = dataMB,
+                                            dataMB = VpnStatus.totalMB,
                                             glass = glass,
                                             isDark = isDark,
                                             mrNetwork = mrNetwork,
@@ -447,13 +447,18 @@ class MainActivity : ComponentActivity() {
                                             onRefresh = { refreshSubscriptions(scope) },
                                             onRefreshProfile = { refreshSubscriptions(scope, it) },
                                             onSelect = { pid, sid ->
-                                                if (pid != activeProfileId) switchProfile(pid)
-                                                selectedServerId = sid
-                                                syncActiveProfile()
-                                                // اگر متصل است، سرور جدید را جایگزین می‌کند (قطع → اتصال)
-                                                if (connected || connecting) {
-                                                    servers.find { it.id == sid }?.link?.let { link ->
-                                                        connectAfterDisconnect(scope, link)
+                                                val target = profiles.find { it.id == pid }?.servers?.find { it.id == sid }
+                                                if (target != null && ServerListOps.isInfoLink(target.link)) {
+                                                    showToast(scope, "این مورد اطلاعات حساب است و برای اتصال استفاده نمی‌شود")
+                                                } else {
+                                                    if (pid != activeProfileId) switchProfile(pid)
+                                                    selectedServerId = sid
+                                                    syncActiveProfile()
+                                                    // اگر متصل است، سرور جدید را جایگزین می‌کند (قطع → اتصال)
+                                                    if (connected || connecting) {
+                                                        servers.find { it.id == sid }?.link?.let { link ->
+                                                            connectAfterDisconnect(scope, link)
+                                                        }
                                                     }
                                                 }
                                             },
@@ -468,6 +473,10 @@ class MainActivity : ComponentActivity() {
                                                     scope.launch {
                                                         showToast(scope, "در حال تست تأخیر واقعی کانفیگ‌ها…")
                                                         val results = measurePings(servers.toList())
+                                                        if (results == null) {
+                                                            showToast(scope, "تست تأخیر واقعی انجام نشد — دوباره تلاش کن")
+                                                            return@launch
+                                                        }
                                                         val selectedLink = servers.find { it.id == selectedServerId }?.link
                                                         val (sorted, newSelected) = ServerListOps.applyPings(
                                                             servers.toList(), results, selectedLink
@@ -965,8 +974,9 @@ class MainActivity : ComponentActivity() {
         val remaining = p.servers.filterNot { it.id == serverId }
         if (remaining.size == p.servers.size) return
         val newSelected =
-            if (p.selectedServerId == serverId) remaining.firstOrNull()?.id ?: -1
-            else p.selectedServerId
+            if (p.selectedServerId == serverId) {
+                (remaining.firstOrNull { !ServerListOps.isInfoLink(it.link) } ?: remaining.firstOrNull())?.id ?: -1
+            } else p.selectedServerId
         replaceProfile(p.copy(servers = remaining, selectedServerId = newSelected))
         if (activeProfileId == profileId) {
             servers.clear(); servers.addAll(remaining)
@@ -1010,7 +1020,9 @@ class MainActivity : ComponentActivity() {
                     val merged = ServerListOps.addUnique(servers.toList(), parsed, ServerListOps.MANUAL)
                     val added = merged.size - before
                     servers.clear(); servers.addAll(merged)
-                    if (servers.none { it.id == selectedServerId } && servers.isNotEmpty()) selectedServerId = servers.first().id
+                    if (servers.none { it.id == selectedServerId } && servers.isNotEmpty()) {
+                        selectedServerId = (servers.firstOrNull { !ServerListOps.isInfoLink(it.link) } ?: servers.first()).id
+                    }
                     syncActiveProfile()
                     loggedIn = true
                     showAddLinkDialog = false
@@ -1028,12 +1040,12 @@ class MainActivity : ComponentActivity() {
                         )
                         return@launch
                     }
-                    val numbered = ServerListOps.renumber(result.map { it.copy(source = trimmed) }, null).first
+                    val (numbered, firstSelected) = ServerListOps.renumber(result.map { it.copy(source = trimmed) }, null)
                     if (isInitialLogin && profiles.isEmpty()) {
-                        profiles.add(ServerProfile(1, "پروفایل 1", numbered, numbered.firstOrNull()?.id ?: -1, listOf(trimmed)))
+                        profiles.add(ServerProfile(1, "پروفایل 1", numbered, firstSelected, listOf(trimmed)))
                         activeProfileId = 1
                         servers.clear(); servers.addAll(numbered)
-                        selectedServerId = numbered.firstOrNull()?.id ?: -1
+                        selectedServerId = firstSelected
                         loggedIn = true
                         persistProfiles()
                         showToast(scope, "${result.size} سرور با موفقیت اضافه شد")
@@ -1046,13 +1058,13 @@ class MainActivity : ComponentActivity() {
                                 id = newId,
                                 name = "پروفایل $newId",
                                 servers = numbered,
-                                selectedServerId = numbered.firstOrNull()?.id ?: -1,
+                                selectedServerId = firstSelected,
                                 subscriptionUrls = listOf(trimmed)
                             )
                         )
                         activeProfileId = newId
                         servers.clear(); servers.addAll(numbered)
-                        selectedServerId = numbered.firstOrNull()?.id ?: -1
+                        selectedServerId = firstSelected
                         persistProfiles()
                         showAddLinkDialog = false
                         showToast(scope, "پروفایل $newId با ${numbered.size} سرور ساخته شد")
@@ -1109,6 +1121,10 @@ class MainActivity : ComponentActivity() {
                 val merged = ServerListOps.mergeRefresh(target.servers, fetched)
                 val (numbered, _) = ServerListOps.renumber(merged, selectedLink)
                 val pings = measurePings(numbered)
+                if (pings == null) {
+                    showToast(scope, "${target.name}: تست تأخیر واقعی انجام نشد — دوباره تلاش کن")
+                    return@launch
+                }
                 val (sorted, newSelected) = ServerListOps.applyPings(numbered, pings, selectedLink)
 
                 val updated = target.copy(servers = sorted, selectedServerId = newSelected)
@@ -1182,7 +1198,10 @@ class MainActivity : ComponentActivity() {
 
         servers.clear()
         servers.addAll(merged)
-        selectedServerId = merged[before].id // اولین سرور جدید رو انتخاب کن تا بشه فوراً وصل شد
+        // اولین سرور جدید (غیر از ورودی اطلاعاتی) را انتخاب کن تا بشه فوراً وصل شد
+        selectedServerId = (merged.drop(before).firstOrNull { !ServerListOps.isInfoLink(it.link) }
+            ?: merged.firstOrNull { !ServerListOps.isInfoLink(it.link) }
+            ?: merged[before]).id
         loggedIn = true
         ensureProfile()
         syncActiveProfile()
@@ -1199,6 +1218,10 @@ class MainActivity : ComponentActivity() {
             ?: servers.firstOrNull()?.link
         if (link == null) {
             showToast(scope, "اول یک سرور انتخاب کن")
+            return
+        }
+        if (ServerListOps.isInfoLink(link)) {
+            showToast(scope, "این مورد اطلاعات حساب است و برای اتصال استفاده نمی‌شود")
             return
         }
         tuningProtocol = true
@@ -1254,11 +1277,15 @@ class MainActivity : ComponentActivity() {
             stopVpn()
             showToast(scope, "اتصال قطع شد")
         } else {
-            val link = servers.find { it.id == selectedServerId }?.link
-                ?: activeProfile()?.selectedServer?.link
-                ?: servers.firstOrNull()?.link
+            val selectedLink = servers.find { it.id == selectedServerId }?.link
+                ?.takeUnless { ServerListOps.isInfoLink(it) }
+            val profileLink = activeProfile()?.selectedServer?.link
+                ?.takeUnless { ServerListOps.isInfoLink(it) }
+            val link = selectedLink
+                ?: profileLink
+                ?: servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.link
             if (link == null) {
-                showToast(scope, "اول یک سرور انتخاب کن")
+                showToast(scope, "سرور قابل اتصالی موجود نیست")
             } else if (!NetworkUtils.hasInternet(this)) {
                 // اگر اینترنت گوشی خاموش باشد، هرگز نباید «وصل» شود
                 showToast(scope, "اینترنت گوشی وصل نیست — اول وای‌فای یا دیتا را روشن کن")
@@ -1303,11 +1330,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** تأخیر واقعی کانفیگ‌ها (Real Delay)؛ اگر هسته‌ی موقت بالا نیامد، پینگ ساده‌تر. */
-    private suspend fun measurePings(list: List<VpnServer>): Map<Int, Int?> {
-        val real = RealDelayTester.measure(this, list)
-        if (real != null) return real
-        return PingTester.pingAll(list, network = NetworkUtils.underlyingNetwork(this))
+    /**
+     * تأخیر واقعی کانفیگ‌ها (Real Delay).
+     *
+     * هیچ‌وقت به TCP ping ساده برنمی‌گردد: پورت خیلی از سرورها از ایران در چند
+     * میلی‌ثانیه SYN-ACK می‌گیرد (مثلاً ۴ms) در حالی که عبور واقعی ترافیک از
+     * تونل چند صد میلی‌ثانیه است. ملاک انتخاب و نمایش، فقط Real Delay است.
+     * اگر هسته‌ی موقت بالا نیامد یک‌بار دیگر تلاش می‌شود و در صورت شکست
+     * `null` برمی‌گردد تا فراخوان خطا نشان دهد و از پینگ‌های قبلی استفاده نکند.
+     */
+    private suspend fun measurePings(list: List<VpnServer>): Map<Int, Int?>? {
+        repeat(2) { attempt ->
+            val real = RealDelayTester.measure(this, list)
+            if (real != null) return real
+            if (attempt == 0) delay(350)
+        }
+        return null
     }
 
     /** پینگ مجدد سرور انتخاب‌شده از دکمه‌ی نوار پایین. */
@@ -1315,6 +1353,10 @@ class MainActivity : ComponentActivity() {
         val server = servers.find { it.id == selectedServerId }
         if (server == null) {
             showToast(scope, "اول یک سرور انتخاب کن")
+            return
+        }
+        if (ServerListOps.isInfoLink(server.link)) {
+            showToast(scope, "این مورد اطلاعات حساب است و پینگ نمی‌شود")
             return
         }
         scope.launch {
@@ -1325,15 +1367,28 @@ class MainActivity : ComponentActivity() {
             if (isCurrent) {
                 // همان عددی که در صفحه‌ی خانه دیده می‌شود، از داخل تونل واقعی
                 ping = try {
-                    TunnelProbe.probeWithLatency(
-                        10808,
-                        timeoutMs = TunnelProbe.DEFAULT_PROBE_TIMEOUT_MS
-                    )?.toInt()?.takeIf { it in 1..TunnelProbe.DEFAULT_PROBE_TIMEOUT_MS }
+                    // کاوش شبکه‌ای مسدودکننده است؛ روی رشته‌ی اصلی اندروید
+                    // NetworkOnMainThreadException می‌دهد و بی‌صدا به fallback می‌افتاد.
+                    withContext(Dispatchers.IO) {
+                        TunnelProbe.probeWithLatency(
+                            SchnellVpnService.SOCKS_PORT,
+                            timeoutMs = TunnelProbe.DEFAULT_PROBE_TIMEOUT_MS
+                        )
+                    }?.toInt()?.takeIf { it in 1..TunnelProbe.DEFAULT_PROBE_TIMEOUT_MS }
                 } catch (e: Exception) {
                     null
                 }
+                // پینگ مجدد باید همان لحظه عدد زنده‌ی خانه/لیست را هم درست کند.
+                if (ping != null) VpnStatus.setTunnelLatency(ping)
             }
-            if (ping == null) ping = measurePings(listOf(server))[server.id]
+            if (ping == null) {
+                val measured = measurePings(listOf(server))
+                if (measured == null) {
+                    showToast(scope, "تست تأخیر واقعی انجام نشد — دوباره تلاش کن")
+                    return@launch
+                }
+                ping = measured[server.id]
+            }
 
             val idx = servers.indexOfFirst { it.id == server.id }
             if (idx >= 0) {
@@ -1366,6 +1421,14 @@ class MainActivity : ComponentActivity() {
             }
             showToast(scope, "در حال تست سرورها…")
             val results = measurePings(servers.toList())
+            if (results == null) {
+                if (!wasConnected) {
+                    connecting = false
+                    VpnStatus.setConnecting(false)
+                }
+                showToast(scope, "تست تأخیر واقعی انجام نشد — دوباره تلاش کن")
+                return@launch
+            }
             val selectedLink = servers.find { it.id == selectedServerId }?.link
             val (sorted, newSelected) = ServerListOps.applyPings(
                 servers.toList(), results, selectedLink
@@ -1374,7 +1437,7 @@ class MainActivity : ComponentActivity() {
             selectedServerId = newSelected
             syncActiveProfile()
             val best = sorted
-                .filter { it.pingMs != null && !PingTester.isLocalLink(it.link) }
+                .filter { it.pingMs != null && !PingTester.isLocalLink(it.link) && !ServerListOps.isInfoLink(it.link) }
                 .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
             if (best == null) {
                 if (!wasConnected) {
@@ -1716,7 +1779,12 @@ fun HomeScreen(
                     Column(Modifier.weight(1f)) {
                         Text("حجم مصرفی", color = colors.textDim, fontSize = 10.5.sp)
                         Spacer(Modifier.height(2.dp))
-                        Text("${"%.1f".format(dataMB)} MB", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        val usageText = when {
+                            dataMB <= 0f -> "0.0 MB"
+                            dataMB < 1f -> formatBytes((dataMB * 1024f * 1024f).toLong().coerceAtLeast(1L))
+                            else -> "${"%.1f".format(dataMB)} MB"
+                        }
+                        Text(usageText, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("تأخیر", color = colors.textDim, fontSize = 10.5.sp)
@@ -1820,6 +1888,7 @@ private fun HomeServerRow(
         }
         Text(
             when {
+                ServerListOps.isInfoLink(server.link) -> "اطلاعات"
                 liveLatencyMs > 0 -> "$liveLatencyMs ms"
                 ping == null -> "—"
                 else -> "$ping ms"
@@ -2239,6 +2308,7 @@ fun ServerCard(
             }
             Text(
                 when {
+                    ServerListOps.isInfoLink(server.link) -> "اطلاعات"
                     live -> "$liveLatencyMs ms"
                     isLocal -> "Local"
                     ping == null -> "—"

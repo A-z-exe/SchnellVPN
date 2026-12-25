@@ -25,10 +25,11 @@ No account, no email, no ads, no analytics. The app does not collect browsing hi
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
 
-## What's new (1.7.24)
-• Fresh Happ-style interface with an indigo backdrop, one large circular power button and a rounded server sheet
-• Grouped settings cards with violet switches
-• Updates delivered through Google Play
+## What's new (1.7.25)
+• Accurate usage reporting (hev counter with Xray stats fallback)
+• Real Delay measurement for smart server selection and connection instead of TCP ping
+• Info-only account entries (info.*) are never pinged or connected and both stay after subscription refresh
+• Fixed fake ~4 ms latency after connecting and instant live re-ping
 
 ## Category
 Tools / Utilities

@@ -19,9 +19,9 @@ param(
 #
 # Example:
 #   powershell -File windows\build-msix.ps1 -ExePath windows\dist\SchnellVPN.exe `
-#       -Version 1.7.24 -IdentityName "12345A-z-exe.SchnellVPN" `
+#       -Version 1.7.25 -IdentityName "12345A-z-exe.SchnellVPN" `
 #       -Publisher "CN=01234567-89ab-cdef-0123-456789abcdef" `
-#       -PublisherDisplayName "A-z-exe" -OutputPath dist\SchnellVPN-1.7.24.msix
+#       -PublisherDisplayName "A-z-exe" -OutputPath dist\SchnellVPN-1.7.25.msix
 
 $ErrorActionPreference = "Stop"
 
@@ -36,7 +36,7 @@ if (-not (Test-Path $assets)) { throw "MSIX assets not found: $assets (run tools
 
 $exe = (Resolve-Path $ExePath).Path
 
-# 1.7.24 -> 1.7.24.0 (MSIX requires exactly four numeric parts).
+# 1.7.25 -> 1.7.25.0 (MSIX requires exactly four numeric parts).
 $v = $Version.TrimStart("v", "V")
 $parts = @($v -split '\.' | Where-Object { $_ -ne '' })
 while ($parts.Count -lt 4) { $parts += "0" }

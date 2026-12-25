@@ -79,6 +79,19 @@ class ProfileOpsTest {
     }
 
     @Test
+    fun tidyMovesSelectionOffAnInfoEntry() {
+        val info = "vless://11111111-2222-3333-4444-555555555555@info.example.com:443?type=tcp&security=tls#info"
+        val real = "vless://11111111-2222-3333-4444-555555555555@node.example.com:443?type=tcp&security=tls#real"
+        val p = profile(
+            1, listOf(urlA),
+            listOf(srv(1, info, urlA), srv(2, real, urlA))
+        ).copy(selectedServerId = 1)
+        val out = ProfileOps.tidy(p)
+        assertEquals(listOf(info, real), out.servers.map { it.link })
+        assertEquals(2, out.selectedServerId)
+    }
+
+    @Test
     fun tidyPinsInfoServersToTheTop() {
         val info = "vless://11111111-2222-3333-4444-555555555555@info.example.com:443?type=tcp&security=tls#info"
         val p = profile(
