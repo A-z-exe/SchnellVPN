@@ -25,10 +25,11 @@ Kein Konto, keine E-Mail, keine Werbung, kein Analytics. Die App sammelt keine S
 
 SchnellVPN ist Open Source unter der MIT-Lizenz. Die Play-Version aktualisiert sich über Google Play und verkauft keine Abos innerhalb der App.
 
-## Neuerungen (1.7.25)
+## Neuerungen (1.7.26)
 • Genauere Verbrauchsanzeige (hev-Zähler mit Xray-Statistik-Fallback)
 • Echte Latenzmessung (Real Delay) für Serverauswahl und Verbindung statt TCP-Ping
 • Info-Kontoeinträge (info.*) werden nie gepingt oder verbunden und bleiben nach Abo-Aktualisierung erhalten
+• In-App-Update-Installation unter Windows behoben (Helfer beendete sich still)
 • Falsche ~4-ms-Latenz nach dem Verbinden behoben und sofortige Live-Neumessung
 
 ## Kategorie

@@ -183,6 +183,9 @@ def test_install_helper_is_hidden_and_kills_only_its_own_tree(tmp_path, monkeypa
     assert "old build exited" in text
     if _updater.sys.platform == "win32":
         assert launched["flags"] & _updater.subprocess.CREATE_NO_WINDOW
+        # Regression: DETACHED_PROCESS makes powershell.exe -File exit with
+        # code 0 without running the helper, so the update never installs.
+        assert not launched["flags"] & getattr(_updater.subprocess, "DETACHED_PROCESS", 0)
 
 
 def test_install_helper_script_has_a_utf8_bom(tmp_path, monkeypatch):

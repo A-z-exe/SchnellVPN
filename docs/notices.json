@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-7-25-2026",
+      "id": "update-to-1-7-26-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -10,17 +10,17 @@
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.24",
+      "max_version": "1.7.25",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۵",
-        "en": "Update to version 1.7.25",
-        "de": "Update auf Version 1.7.25"
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۷.۲۶",
+        "en": "Update to version 1.7.26",
+        "de": "Update auf Version 1.7.26"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۷.۲۵ گزارش دقیق حجم مصرفی، اندازه‌گیری تأخیر واقعی (Real Delay) برای انتخاب هوشمند و اتصال، محافظت از آیتم‌های اطلاعاتی info.* (هرگز پینگ یا اتصال نمی‌شوند و هر دو مورد پس از بروزرسانی اشتراک حفظ می‌شوند) و رفع نمایش تأخیر ساختگی ۴ میلی‌ثانیه‌ای بعد از اتصال را اضافه می‌کند.",
-        "en": "Version 1.7.25 brings accurate usage reporting, real-delay measurement for smart selection and connection, protection for info.* account entries (never pinged or connected; both entries preserved after subscription refresh) and fixes the fake ~4 ms latency after connecting.",
-        "de": "Version 1.7.25 bringt eine genaue Verbrauchsanzeige, echte Latenzmessung (Real Delay) für Serverauswahl und Verbindung, Schutz der info.*-Kontoeinträge (werden nie gepingt oder verbunden; beide Einträge bleiben nach Abo-Aktualisierung erhalten) sowie die Korrektur der falschen ~4-ms-Latenz nach dem Verbinden."
+        "fa": "نسخهٔ ۱.۷.۲۶ مشکل نصب‌نشدن به‌روزرسانی ویندوز را رفع می‌کند: کمک‌کنندهٔ نصب PowerShell دیگر بی‌صدا بسته نمی‌شود و فایل دانلودشده را جایگزین نسخهٔ قبلی کرده و برنامه را دوباره باز می‌کند. خطای نصب هم به‌صورت پیام واضح نمایش داده می‌شود. اگر روی نسخهٔ ۱.۷.۲۴ یا ۱.۷.۲۵ هستید، این نسخه را یک‌بار دستی از صفحهٔ ریلیز نصب کنید؛ از ۱.۷.۲۶ به بعد به‌روزرسانی داخلی درست کار می‌کند.",
+        "en": "Version 1.7.26 fixes Windows in-app updates not installing: the PowerShell helper no longer exits silently, so the downloaded file replaces the old build and relaunches the app. Install failures are now shown in a clear dialog. If you are on 1.7.24 or 1.7.25, install this version manually once from the release page; in-app updates work from 1.7.26 onward.",
+        "de": "Version 1.7.26 behebt, dass Windows-In-App-Updates nicht installiert wurden: Der PowerShell-Helfer beendet sich nicht mehr still, ersetzt die heruntergeladene Datei die alte Version und startet die App neu. Installationsfehler werden nun klar angezeigt. Auf 1.7.24 oder 1.7.25 bitte diese Version einmal manuell von der Release-Seite installieren; ab 1.7.26 funktionieren In-App-Updates."
       }
     },
     {

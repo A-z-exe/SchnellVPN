@@ -705,9 +705,13 @@ def install(
     )
     flags = 0
     if sys.platform == "win32":
+        # Do NOT add DETACHED_PROCESS here: powershell.exe -File exits
+        # immediately with code 0 and never runs the script when it is
+        # detached from a console (reproduced on Windows 10/11), which made
+        # updates download and verify but never install. CREATE_NO_WINDOW
+        # already hides the window while keeping PowerShell functional.
         flags = (
-            getattr(subprocess, "DETACHED_PROCESS", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             | getattr(subprocess, "CREATE_NO_WINDOW", 0)
         )
     try:

@@ -1642,6 +1642,14 @@ class MainWindow(QMainWindow):
         self._installing = False
         self.update_action.setEnabled(True)
         self._set_hint(f"{t(self.lang, 'install_failed')}: {exc}")
+        # The status line is overwritten by the connection monitor, so also
+        # show a dialog: otherwise a failed helper looked like "nothing
+        # happened" after the download finished.
+        QMessageBox.warning(
+            self,
+            t(self.lang, "install_failed"),
+            f"{t(self.lang, 'install_failed')}: {exc}",
+        )
 
     def _update_download_failed(self, exc: Exception) -> None:
         self.update_action.setEnabled(True)
