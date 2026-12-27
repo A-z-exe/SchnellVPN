@@ -2,7 +2,7 @@
   "schema": 1,
   "notices": [
     {
-      "id": "update-to-1-8-1-2026",
+      "id": "update-to-1-8-2-2026",
       "level": "info",
       "platforms": [
         "windows",
@@ -14,13 +14,13 @@
       "update": true,
       "title": {
         "fa": "به‌روزرسانی امنیتی به نسخهٔ ۱.۸.۰",
-        "en": "Security update to version 1.8.1",
-        "de": "Sicherheitsupdate auf Version 1.8.1"
+        "en": "Security update to version 1.8.2",
+        "de": "Sicherheitsupdate auf Version 1.8.2"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۸.۰ امنیت برنامه را تقویت می‌کند: پروفایل‌ها و لینک‌های اشتراک روی دسکتاپ با DPAPI/رمزنگاری تأییدشده ذخیره می‌شوند، هستهٔ Xray قبل از اجرا با SHA-256 پین‌شده بررسی می‌شود و آپدیت‌ها فقط از لینک HTTPS گیت‌هاب با چک‌سام معتبر پذیرفته می‌شوند. در اندروید نیز پروفایل‌ها، لینک‌های اشتراک و کش اشتراک با Keystore رمزنگاری می‌شوند و اتصال‌های بدون TLS مسدود هستند.",
-        "en": "Version 1.8.1 hardens security: desktop profiles and subscription links are stored with DPAPI/authenticated encryption, the Xray core is verified against a pinned SHA-256 before launch, and updates are accepted only from HTTPS GitHub links with a valid checksum. On Android, profiles, subscription links and the subscription cache are encrypted with the Keystore, and cleartext connections are blocked.",
-        "de": "Version 1.8.1 stärkt die Sicherheit: Desktop-Profile und Abo-Links werden mit DPAPI/authentifizierter Verschlüsselung gespeichert, der Xray-Kern wird vor dem Start gegen einen gepinnten SHA-256-Wert geprüft und Updates nur von HTTPS-GitHub-Links mit gültiger Prüfsumme akzeptiert. Unter Android werden Profile, Abo-Links und der Abo-Cache mit dem Keystore verschlüsselt und unverschlüsselte Verbindungen blockiert."
+        "fa": "نسخهٔ ۱.۸.۲ امنیت برنامه را تقویت می‌کند: پروفایل‌ها و لینک‌های اشتراک روی دسکتاپ با DPAPI/رمزنگاری تأییدشده ذخیره می‌شوند، هستهٔ Xray قبل از اجرا با SHA-256 پین‌شده بررسی می‌شود و آپدیت‌ها فقط از لینک HTTPS گیت‌هاب با چک‌سام معتبر پذیرفته می‌شوند. در اندروید نیز پروفایل‌ها، لینک‌های اشتراک و کش اشتراک با Keystore رمزنگاری می‌شوند و بروزرسانی پروفایل و پینگ دوباره سریع شده است.",
+        "en": "Version 1.8.2 hardens security: desktop profiles and subscription links are stored with DPAPI/authenticated encryption, the Xray core is verified against a pinned SHA-256 before launch, and updates are accepted only from HTTPS GitHub links with a valid checksum. On Android, profiles, subscription links and the subscription cache are encrypted with the Keystore, and profile refresh and ping are fast again.",
+        "de": "Version 1.8.2 stärkt die Sicherheit: Desktop-Profile und Abo-Links werden mit DPAPI/authentifizierter Verschlüsselung gespeichert, der Xray-Kern wird vor dem Start gegen einen gepinnten SHA-256-Wert geprüft und Updates nur von HTTPS-GitHub-Links mit gültiger Prüfsumme akzeptiert. Unter Android werden Profile, Abo-Links und der Abo-Cache mit dem Keystore verschlüsselt; Aktualisieren und Pingen sind wieder schnell."
       }
     },
     {

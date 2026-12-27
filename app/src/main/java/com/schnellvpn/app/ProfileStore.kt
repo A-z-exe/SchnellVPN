@@ -18,7 +18,7 @@ object ProfileStore {
 
     fun load(context: Context): List<ServerProfile> {
         val stored = prefs(context).getString(KEY_PROFILES, null) ?: return emptyList()
-        val json = SecretBox.decrypt(stored) ?: return emptyList()
+        val json = SecretBox.decrypt(context, stored) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(json)
             val out = ArrayList<ServerProfile>(arr.length())
@@ -68,7 +68,7 @@ object ProfileStore {
                 }
             )
         }
-        val sealed = runCatching { SecretBox.encrypt(arr.toString()) }.getOrNull()
+        val sealed = runCatching { SecretBox.encrypt(context, arr.toString()) }.getOrNull()
         if (sealed != null) {
             prefs(context).edit().putString(KEY_PROFILES, sealed).apply()
         } else {

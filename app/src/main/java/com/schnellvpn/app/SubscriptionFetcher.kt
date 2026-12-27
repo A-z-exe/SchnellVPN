@@ -35,7 +35,7 @@ object SubscriptionFetcher {
         val cacheFile = File(cacheDir, "$key.txt")
         val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
         val cachedBody = if (cacheFile.isFile) {
-            runCatching { SecretBox.decrypt(cacheFile.readText(Charsets.UTF_8)) }.getOrNull()
+            runCatching { SecretBox.decrypt(context, cacheFile.readText(Charsets.UTF_8)) }.getOrNull()
         } else null
 
         val etag = if (cachedBody != null) prefs.getString("etag_$key", null) else null
@@ -46,7 +46,7 @@ object SubscriptionFetcher {
             downloaded != null -> {
                 cacheDir.mkdirs()
                 runCatching {
-                    cacheFile.writeText(SecretBox.encrypt(downloaded.body), Charsets.UTF_8)
+                    cacheFile.writeText(SecretBox.encrypt(context, downloaded.body), Charsets.UTF_8)
                 }
                 prefs.edit()
                     .putString("etag_$key", downloaded.etag)

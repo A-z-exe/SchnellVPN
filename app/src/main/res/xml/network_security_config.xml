@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Subscription links pasted by users are frequently plain http:// (many free
+  providers in Iran do not serve TLS), so cleartext stays permitted for the
+  subscription fetch. Actual VPN traffic is still encrypted end-to-end by the
+  Xray transport (TLS/Reality/VMess/Shadowsocks) and the app's own endpoints
+  (notices, Play updates) use HTTPS only.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
