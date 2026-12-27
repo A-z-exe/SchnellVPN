@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
+from . import vault
 from .models import Profile, VpnServer
 from .runner import app_data_dir
 
@@ -39,6 +40,7 @@ class Store:
         self.profiles: list[Profile] = []
         self.current_profile_id = 1
         self.settings: dict[str, Any] = dict(DEFAULT_SETTINGS)
+        self._needs_resave = False
         self.load()
 
     def load(self) -> None:
@@ -47,8 +49,24 @@ class Store:
             self.current_profile_id = 1
             return
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+            text = self.path.read_text(encoding="utf-8")
+            parsed = json.loads(text)
+            if vault.is_envelope(parsed):
+                data = vault.unseal_json(text, self.path.parent)
+                if not isinstance(data, dict):
+                    raise vault.VaultError("vault payload is not an object")
+                # Re-seal on the next save if an older sealed format appears.
+                self._needs_resave = False
+            else:
+                # Legacy plaintext file from <= 1.7.32: keep reading it and
+                # rewrite it encrypted as soon as anything is saved.
+                data = parsed
+                self._needs_resave = True
+        except (OSError, json.JSONDecodeError, vault.VaultError):
+            self.profiles = [Profile(1, "Profile 1")]
+            self.current_profile_id = 1
+            return
+        if not isinstance(data, dict):
             self.profiles = [Profile(1, "Profile 1")]
             self.current_profile_id = 1
             return
@@ -62,6 +80,11 @@ class Store:
         merged.update(data.get("settings") or {})
         self._migrate_legacy_ports(merged)
         self.settings = merged
+        if getattr(self, "_needs_resave", False):
+            try:
+                self.save()
+            except (OSError, vault.VaultError):
+                pass
 
     @staticmethod
     def _migrate_legacy_ports(settings: dict[str, Any]) -> None:
@@ -87,10 +110,15 @@ class Store:
             "settings": self.settings,
         }
         temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        # Credentials and subscription URLs never touch disk in plaintext.
+        sealed = vault.seal_json(payload, self.path.parent)
+        temp.write_text(sealed, encoding="utf-8")
         if os.name != "nt":
             _restrict(temp, 0o600)
         os.replace(temp, self.path)
+        if os.name != "nt":
+            _restrict(self.path, 0o600)
+        self._needs_resave = False
 
     @property
     def profile(self) -> Profile:

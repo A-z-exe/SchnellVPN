@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import Iterable, Optional
 
+from . import integrity
 from .netprobe import can_connect
 
 
@@ -397,6 +398,10 @@ class XrayProcess:
             raise XrayError(
                 f"{xray_name()} not found. Put it in vendor/xray/ or set SCHNELLVPN_XRAY."
             )
+        try:
+            integrity.verify_binary(self.binary)
+        except integrity.IntegrityError as exc:
+            raise XrayError(str(exc)) from exc
         ports = [
             int(port)
             for port in (wait_ports if wait_ports is not None else config_ports(config))

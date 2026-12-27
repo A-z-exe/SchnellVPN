@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +38,7 @@ class UpdateInfo:
     notes: str = ""
     size: int = 0
     sha256_url: Optional[str] = None
+    asset_name: str = ""
 
 
 class UpdateCancelled(RuntimeError):
@@ -102,6 +104,55 @@ def asset_for_build(release: dict) -> Optional[dict]:
     return None
 
 
+ALLOWED_DOWNLOAD_HOSTS = (
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+)
+
+
+def _trusted_download_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and parsed.hostname in ALLOWED_DOWNLOAD_HOSTS
+
+
+def _combined_sums_name(asset_name: str) -> str:
+    lower = asset_name.lower()
+    if lower.endswith(".exe"):
+        return "SHA256SUMS-Win7.txt" if "win7" in lower else "SHA256SUMS.txt"
+    if lower.endswith(".appimage"):
+        return "SHA256SUMS-Linux.txt"
+    return "SHA256SUMS.txt"
+
+
+def _checksum_url(assets: list[dict], asset_name: str) -> Optional[str]:
+    """Find a checksum asset that covers ``asset_name``.
+
+    Prefer a per-file ``<name>.sha256``; otherwise use the combined
+    ``SHA256SUMS*.txt`` file shipped with the release. The actual filename
+    match happens when the checksum file is parsed.
+    """
+    wanted = _combined_sums_name(asset_name)
+    by_name = {
+        str(candidate.get("name") or ""): str(
+            candidate.get("browser_download_url") or ""
+        )
+        for candidate in assets
+    }
+    for candidate_name in (asset_name + ".sha256", wanted, "SHA256SUMS.txt"):
+        url = by_name.get(candidate_name)
+        if url and _trusted_download_url(url):
+            return url
+    for candidate_name, url in by_name.items():
+        if candidate_name.startswith("SHA256SUMS") and candidate_name.endswith(".txt"):
+            if _trusted_download_url(url):
+                return url
+    return None
+
+
 def pick_release(releases: list[dict], current: str) -> Optional[UpdateInfo]:
     for release in releases:
         if release.get("draft"):
@@ -112,27 +163,24 @@ def pick_release(releases: list[dict], current: str) -> Optional[UpdateInfo]:
         tag = str(release.get("tag_name") or "")
         if not is_newer(tag, current):
             continue
+        asset_name = str(asset.get("name") or "")
+        url = str(asset.get("browser_download_url") or "")
+        # Never follow an update link outside GitHub's release infrastructure.
+        if not _trusted_download_url(url):
+            continue
         digest = str(asset.get("digest") or "")
         if digest.lower().startswith("sha256:"):
             digest = digest[7:]
-        # GitHub does not always expose a digest (it is effectively null in
-        # practice). Look for a sibling checksum asset so the download can still
-        # be validated by hash when the release publishes one.
-        sha256_url = None
-        asset_name = str(asset.get("name") or "")
-        for candidate in release.get("assets") or []:
-            cand_name = str(candidate.get("name") or "")
-            if cand_name == asset_name + ".sha256":
-                sha256_url = str(candidate.get("browser_download_url") or "")
-                break
+        sha256_url = _checksum_url(list(release.get("assets") or []), asset_name)
         return UpdateInfo(
             version=".".join(str(part) for part in version_parts(tag)),
             tag=tag,
-            url=str(asset.get("browser_download_url") or ""),
+            url=url,
             sha256=digest or None,
             notes=str(release.get("body") or ""),
             size=int(asset.get("size") or 0),
             sha256_url=sha256_url,
+            asset_name=asset_name,
         )
     return None
 
@@ -235,14 +283,19 @@ def download(
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / f"SchnellVPN-{info.version}.exe"
     part = target.with_name(target.name + ".part")
-    # Best-effort: fetch a sibling checksum asset if the release published one
-    # and the release API did not expose a digest (the common case).
+    # Reject non-HTTPS remote links; local file:// payloads are only used by
+    # tests and never come from the GitHub release API.
+    scheme = urllib.parse.urlparse(info.url).scheme.lower()
+    if scheme not in ("https", "file"):
+        raise RuntimeError("update link is not HTTPS")
+    # Fetch the published checksum asset when GitHub's API did not expose a
+    # digest (older releases); newer releases usually carry a sha256 digest.
     if not info.sha256 and getattr(info, "sha256_url", None):
         try:
-            fetched = _fetch_sha256(info.sha256_url)
+            fetched = _fetch_sha256(info.sha256_url, getattr(info, "asset_name", ""))
             if fetched:
                 info.sha256 = fetched
-        except Exception:  # noqa: BLE001 - a failed hash fetch must not break it
+        except Exception:  # noqa: BLE001 - _verify fails closed below
             pass
     error: Optional[Exception] = None
     for attempt in range(4):
@@ -284,7 +337,11 @@ def download(
             raise RuntimeError(f"HTTP {exc.code}") from exc
         except RuntimeError as exc:
             message = str(exc)
-            if message in ("update file is too large", "update is not a Windows program"):
+            if message in (
+                "update file is too large",
+                "update is not a Windows program",
+                "missing checksum",
+            ):
                 part.unlink(missing_ok=True)
                 raise
             if message == "checksum mismatch":
@@ -356,13 +413,30 @@ def _fetch(
             _report(progress, done, total)
 
 
-def _fetch_sha256(url: str) -> Optional[str]:
-    """Fetch a sibling checksum asset, returning the first 64 hex chars or None."""
+def _fetch_sha256(url: str, asset_name: str = "") -> Optional[str]:
+    """Fetch a checksum asset and return the digest for ``asset_name``.
+
+    Supports both a single-hash ``<file>.sha256`` file and combined
+    ``SHA256SUMS*.txt`` files (``<hex>  <filename>`` per line). When
+    ``asset_name`` is given, only a line naming that file is accepted.
+    """
     try:
         with _open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), 10) as response:
-            text = response.read(4096).decode("ascii", "replace").strip()
+            text = response.read(64 * 1024).decode("ascii", "replace").strip()
     except (urllib.error.URLError, OSError, ValueError):
         return None
+    wanted = Path(asset_name).name.lower() if asset_name else ""
+    if wanted:
+        for line in text.splitlines():
+            match = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
+            if match and Path(match.group(2)).name.lower() == wanted:
+                return match.group(1)
+        # A per-file checksum asset may contain only the bare hash.
+        stripped = text.strip()
+        if re.fullmatch(r"[0-9a-fA-F]{64}", stripped):
+            return stripped
+        return None
+    # Backwards-compatible behaviour for a single-hash file.
     match = re.search(r"\b([0-9a-fA-F]{64})\b", text)
     return match.group(1) if match else None
 
@@ -371,7 +445,9 @@ def _verify(info: UpdateInfo, part: Path) -> None:
     size = part.stat().st_size
     if info.size and size != info.size:
         raise RuntimeError(f"incomplete download ({size} of {info.size} bytes)")
-    if info.sha256 and sha256_of(part).lower() != info.sha256.lower():
+    if not info.sha256:
+        raise RuntimeError("missing checksum")
+    if sha256_of(part).lower() != info.sha256.lower():
         raise RuntimeError("checksum mismatch")
     with part.open("rb") as handle:
         if handle.read(2) != b"MZ":

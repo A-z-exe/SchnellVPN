@@ -7,6 +7,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Unit tests spawn tiny stub executables instead of the real signed Xray core;
+# production builds do not honour this override (see core/integrity.py).
+os.environ.setdefault("SCHNELLVPN_ALLOW_UNVERIFIED_XRAY", "1")
 
 
 @pytest.fixture(scope="session")

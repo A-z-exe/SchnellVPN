@@ -47,13 +47,15 @@ object ProfileManager {
             }
             array.put(obj)
         }
+        val sealed = runCatching { SecretBox.encrypt(array.toString()) }.getOrNull() ?: return
         prefs(context).edit()
-            .putString(KEY_SERVERS, array.toString())
+            .putString(KEY_SERVERS, sealed)
             .apply()
     }
 
     fun loadServers(context: Context): List<VpnServer> {
-        val json = prefs(context).getString(KEY_SERVERS, null) ?: return emptyList()
+        val stored = prefs(context).getString(KEY_SERVERS, null) ?: return emptyList()
+        val json = SecretBox.decrypt(stored) ?: return emptyList()
         return try {
             val array = JSONArray(json)
             val result = mutableListOf<VpnServer>()
@@ -105,18 +107,21 @@ object ProfileManager {
     // ========== لینک Subscription ==========
 
     fun saveSubscriptionUrl(context: Context, url: String) {
+        val sealed = runCatching { SecretBox.encrypt(url) }.getOrNull() ?: return
         prefs(context).edit()
-            .putString(KEY_SUBSCRIPTION_URL, url)
+            .putString(KEY_SUBSCRIPTION_URL, sealed)
             .apply()
     }
 
     fun loadSubscriptionUrl(context: Context): String {
-        return prefs(context).getString(KEY_SUBSCRIPTION_URL, "") ?: ""
+        val stored = prefs(context).getString(KEY_SUBSCRIPTION_URL, "") ?: ""
+        return SecretBox.decrypt(stored) ?: ""
     }
 
     /** همه‌ی لینک‌های اشتراکی ذخیره‌شده (برای دکمه‌ی بروزرسانی). */
     fun loadSubscriptionUrls(context: Context): List<String> {
-        val raw = prefs(context).getString(KEY_SUBSCRIPTION_URLS, null)
+        val stored = prefs(context).getString(KEY_SUBSCRIPTION_URLS, null)
+        val raw = SecretBox.decrypt(stored)
         if (raw != null) {
             try {
                 val arr = JSONArray(raw)
@@ -135,7 +140,8 @@ object ProfileManager {
         if (url in current) return
         val arr = JSONArray()
         (current + url).forEach { arr.put(it) }
-        prefs(context).edit().putString(KEY_SUBSCRIPTION_URLS, arr.toString()).apply()
+        val sealed = runCatching { SecretBox.encrypt(arr.toString()) }.getOrNull() ?: return
+        prefs(context).edit().putString(KEY_SUBSCRIPTION_URLS, sealed).apply()
     }
 
     fun clearSubscriptionUrls(context: Context) {

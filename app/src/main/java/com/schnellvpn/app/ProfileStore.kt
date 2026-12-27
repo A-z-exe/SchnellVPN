@@ -17,7 +17,8 @@ object ProfileStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(context: Context): List<ServerProfile> {
-        val json = prefs(context).getString(KEY_PROFILES, null) ?: return emptyList()
+        val stored = prefs(context).getString(KEY_PROFILES, null) ?: return emptyList()
+        val json = SecretBox.decrypt(stored) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(json)
             val out = ArrayList<ServerProfile>(arr.length())
@@ -67,7 +68,14 @@ object ProfileStore {
                 }
             )
         }
-        prefs(context).edit().putString(KEY_PROFILES, arr.toString()).apply()
+        val sealed = runCatching { SecretBox.encrypt(arr.toString()) }.getOrNull()
+        if (sealed != null) {
+            prefs(context).edit().putString(KEY_PROFILES, sealed).apply()
+        } else {
+            // Never silently persist credentials in clear text if the Keystore
+            // is temporarily unavailable.
+            prefs(context).edit().remove(KEY_PROFILES).apply()
+        }
     }
 
     fun loadActiveId(context: Context): Int = prefs(context).getInt(KEY_ACTIVE, -1)

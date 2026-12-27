@@ -19,7 +19,7 @@ def _release(tag, assets, **extra):
 def _asset(name, digest=""):
     return {
         "name": name,
-        "browser_download_url": f"https://example.invalid/{name}",
+        "browser_download_url": f"https://github.com/A-z-exe/SchnellVPN/releases/download/test/{name}",
         "digest": digest,
     }
 
@@ -505,7 +505,7 @@ def test_download_fetches_a_published_checksum_asset(tmp_path, monkeypatch):
     info.sha256_url = "https://example.invalid/SchnellVPN-9.9.9.exe.sha256"
     fetched = []
     monkeypatch.setattr(
-        _updater, "_fetch_sha256", lambda url: fetched.append(url) or digest
+        _updater, "_fetch_sha256", lambda url, asset_name="": fetched.append(url) or digest
     )
     target = _updater.download(info, tmp_path / "updates")
     assert target.is_file()
@@ -516,7 +516,7 @@ def test_download_rejects_when_the_published_checksum_is_wrong(tmp_path, monkeyp
     monkeypatch.setattr(_updater.time, "sleep", lambda *_: None)
     info = _local_info(tmp_path, None, size=len(PAYLOAD))
     info.sha256_url = "https://example.invalid/SchnellVPN-9.9.9.exe.sha256"
-    monkeypatch.setattr(_updater, "_fetch_sha256", lambda _url: "0" * 64)
+    monkeypatch.setattr(_updater, "_fetch_sha256", lambda _url, asset_name="": "0" * 64)
     try:
         _updater.download(info, tmp_path / "updates")
     except RuntimeError as exc:
@@ -534,7 +534,7 @@ def test_pick_release_finds_a_sibling_checksum_asset():
     info = _updater.pick_release([release], "1.0.0")
     assert info is not None
     assert info.url.endswith("SchnellVPN-9.9.9.exe")
-    assert info.sha256_url == "https://example.invalid/SchnellVPN-9.9.9.exe.sha256"
+    assert info.sha256_url == "https://github.com/A-z-exe/SchnellVPN/releases/download/test/SchnellVPN-9.9.9.exe.sha256"
     assert info.sha256 is None
 
 
@@ -576,3 +576,61 @@ def test_pick_release_win7_skips_the_setup_exe_and_picks_the_win7_portable(monke
     assert info is not None
     assert info.url.endswith("/SchnellVPN-Win7.exe")
     assert info.sha256 == "win7"
+
+
+def test_pick_release_uses_combined_sha256sums_when_no_digest():
+    release = _release(
+        "v1.7.32",
+        [
+            _asset("SchnellVPN.exe"),
+            _asset("SHA256SUMS.txt"),
+        ],
+    )
+    info = _updater.pick_release([release], "1.7.31")
+    assert info is not None
+    assert info.asset_name == "SchnellVPN.exe"
+    assert info.sha256 is None
+    assert info.sha256_url.endswith("/SHA256SUMS.txt")
+
+
+def test_pick_release_rejects_non_github_download_url():
+    release = _release(
+        "v9.9.9",
+        [{
+            "name": "SchnellVPN.exe",
+            "browser_download_url": "https://evil.example/SchnellVPN.exe",
+            "digest": "sha256:" + "a" * 64,
+        }],
+    )
+    assert _updater.pick_release([release], "1.0.0") is None
+
+
+def test_download_refuses_when_no_checksum_was_published(tmp_path, monkeypatch):
+    monkeypatch.setattr(_updater.time, "sleep", lambda *_: None)
+    info = _local_info(tmp_path, None, size=len(PAYLOAD))
+    try:
+        updater.download(info, tmp_path / "updates")
+    except RuntimeError as exc:
+        assert "missing checksum" in str(exc)
+    else:
+        raise AssertionError("unverified update was accepted")
+    assert not (tmp_path / "updates" / "SchnellVPN-9.9.9.exe").exists()
+
+
+def test_fetch_sha256_matches_asset_name_in_combined_sums(monkeypatch):
+    digest = "a" * 64
+    body = ("b" * 64 + "  SchnellVPN-Win7.exe\n" + digest + "  SchnellVPN.exe\n").encode()
+
+    class _Resp:
+        def read(self, _n):
+            return body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(_updater, "_open", lambda _req, _timeout: _Resp())
+    assert _updater._fetch_sha256("https://github.com/x/SHA256SUMS.txt", "SchnellVPN.exe") == digest
+    assert _updater._fetch_sha256("https://github.com/x/SHA256SUMS.txt", "missing.exe") is None
