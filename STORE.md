@@ -8,7 +8,7 @@
 
 ## ۱. خروجی‌های هر ریلیز
 
-با هر تگ `v*` (مثلاً `v1.7.31`) این فایل‌ها ساخته و به ریلیز گیت‌هاب ضمیمه می‌شوند:
+با هر تگ `v*` (مثلاً `v1.7.32`) این فایل‌ها ساخته و به ریلیز گیت‌هاب ضمیمه می‌شوند:
 
 | فایل | برای | توضیح |
 | --- | --- | --- |
@@ -48,7 +48,7 @@
 4. **Play App Signing** را فعال کنید (کلید upload همان کلید ریلیز فعلی است؛ کلید امضا را در Play نگه دارید).
 5. هر بار که نسخهٔ جدید می‌سازید `versionCode` و `versionName` باید افزایش پیدا کنند (`app/build.gradle.kts`).
 
-> نکته: `versionCode` در نسخهٔ ۱.۷.۳۱ برابر `54` است. برای آپلود بعدی باید حداقل `55` شود.
+> نکته: `versionCode` در نسخهٔ ۱.۷.۳۲ برابر `55` است. برای آپلود بعدی باید حداقل `56` شود.
 
 ### ۳.۲. اطلاعات فروشگاه (Store listing)
 متن‌های آماده در `store/play/` قرار دارند:
@@ -115,11 +115,11 @@
 ```powershell
 powershell -File windows\build-msix.ps1 `
   -ExePath windows\dist\SchnellVPN.exe `
-  -Version 1.7.31 `
+  -Version 1.7.32 `
   -IdentityName "<App identity Name>" `
   -Publisher "CN=<Publisher ID>" `
   -PublisherDisplayName "A-z-exe" `
-  -OutputPath "dist\SchnellVPN-1.7.31.msix"
+  -OutputPath "dist\SchnellVPN-1.7.32.msix"
 ```
 
 ### ۴.۲. هویت اپ در Partner Center (مهم)

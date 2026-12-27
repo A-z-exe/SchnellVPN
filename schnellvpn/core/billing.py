@@ -17,6 +17,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Optional
 
+from .notices import USER_AGENT
+
 BASE_URL = "https://schnellvpn-admin.a-z-exe.workers.dev"
 
 
@@ -56,7 +58,11 @@ def _no_proxy_post(url: str, payload: dict, timeout: float = 15.0) -> dict:
     request = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        },
         method="POST",
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -66,7 +72,9 @@ def _no_proxy_post(url: str, payload: dict, timeout: float = 15.0) -> dict:
 
 
 def _no_proxy_get(url: str, timeout: float = 15.0) -> dict:
-    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    request = urllib.request.Request(
+        url, headers={"Accept": "application/json", "User-Agent": USER_AGENT}
+    )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(request, timeout=timeout) as resp:
         body = resp.read().decode("utf-8", "replace")

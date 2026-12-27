@@ -25,7 +25,8 @@ No account, no email, no ads, no analytics. The app does not collect browsing hi
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
 
-## What's new (1.7.31)
+## What's new (1.7.32)
+• Desktop in-app subscription checkout fixed: billing Worker requests now send the SchnellVPN User-Agent, so plan loading and invoice creation no longer fail with HTTP 403
 • Fixed Windows in-app update: it now picks the portable app instead of the NSIS Setup installer
 • Fixed Xray 26.12 startup: Windows/Linux configs now use the new flat outbound format (VLESS, VMess, Trojan, Shadowsocks)
 • Accurate usage reporting (hev counter with Xray stats fallback)
