@@ -100,6 +100,7 @@ def test_integrity_accepts_pinned_binary(tmp_path, monkeypatch):
     stub = tmp_path / "xray.exe"
     stub.write_bytes(b"MZ" + b"\x00" * 64)
     monkeypatch.delenv(integrity.ENV_BYPASS, raising=False)
+    monkeypatch.setattr(integrity.sys, "platform", "win32")
     monkeypatch.setattr(integrity, "expected_sha256", lambda: hashlib.sha256(stub.read_bytes()).hexdigest())
     analysis = integrity.verify_binary(stub)
     assert analysis.kind == "pe"
@@ -110,6 +111,7 @@ def test_integrity_rejects_modified_binary(tmp_path, monkeypatch):
     stub = tmp_path / "xray.exe"
     stub.write_bytes(b"MZ" + b"\x00" * 64)
     monkeypatch.delenv(integrity.ENV_BYPASS, raising=False)
+    monkeypatch.setattr(integrity.sys, "platform", "win32")
     monkeypatch.setattr(integrity, "expected_sha256", lambda: "0" * 64)
     with pytest.raises(integrity.IntegrityError):
         integrity.verify_binary(stub)
