@@ -14,12 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1506,17 +1502,11 @@ fun LoginScreen(
     val context = LocalContext.current
     val playBuild = PlayUpdateBridge.isPlay()
     val appear = remember { Animatable(0f) }
-    val infinite = rememberInfiniteTransition()
-    val pulse by infinite.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse)
-    )
     LaunchedEffect(Unit) {
         appear.animateTo(1f, animationSpec = tween(650, easing = FastOutSlowInEasing))
     }
     val p = appear.value
-    val pulseValue = pulse
+    val pulseValue = 1f
 
     GlassBackground(isDark = isDark, enabled = glass) {
     Column(
@@ -1938,15 +1928,9 @@ fun ConnectGauge(
     isDark: Boolean,
     onClick: () -> Unit
 ) {
-    val infinite = rememberInfiniteTransition()
-    val spin by infinite.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing))
-    )
-    val pulse by infinite.animateFloat(
-        initialValue = 0.55f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse)
-    )
+    // Static gauge: no infinite transition, so an idle screen costs ~0% CPU.
+    val spin = 0f
+    val pulse = 0.85f
 
     val ringStart = when {
         connected -> Color(0xFF4ADE9F)

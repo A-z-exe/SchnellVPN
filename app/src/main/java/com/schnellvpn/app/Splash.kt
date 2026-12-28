@@ -2,10 +2,6 @@ package com.schnellvpn.app
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -18,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,12 +36,6 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun SplashScreen(colors: AppColors) {
     val progress = remember { Animatable(0f) }
-    val infinite = rememberInfiniteTransition()
-    val ring by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing))
-    )
 
     LaunchedEffect(Unit) {
         progress.animateTo(1f, animationSpec = tween(1100, easing = FastOutSlowInEasing))
@@ -56,7 +45,7 @@ fun SplashScreen(colors: AppColors) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(210.dp)) {
             val center = Offset(size.width / 2, size.height / 2)
-            rotate(degrees = ring, pivot = center) {
+            rotate(degrees = 45f, pivot = center) {
                 drawArc(
                     brush = Brush.sweepGradient(
                         listOf(Color.Transparent, colors.accent, Color.Transparent)
