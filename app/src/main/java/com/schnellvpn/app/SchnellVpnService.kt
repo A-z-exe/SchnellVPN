@@ -180,12 +180,16 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 if (storedOverride != null && outboundOverride == null) {
                     Log.w(TAG, "Stored smart-protocol override invalid; using original config")
                 }
+                val speedOptimize = ProfileManager.loadSpeedOptimize(this@SchnellVpnService)
                 val config = XrayConfigBuilder.buildConfig(
-                    link, SOCKS_PORT, hotspotPort, outboundOverride
+                    link, SOCKS_PORT, hotspotPort, outboundOverride, smartRouting = speedOptimize
                 )
                 VpnStatus.setLastXrayConfig(config)
                 XrayLogBuffer.clear()
-                XrayLogBuffer.record("connect", "hotspot=$hotspotShare smartProto=${outboundOverride != null}")
+                XrayLogBuffer.record(
+                    "connect",
+                    "hotspot=$hotspotShare smartProto=${outboundOverride != null} smartRouting=$speedOptimize"
+                )
 
                 // 2. Xray environment
                 try {
@@ -292,7 +296,10 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         XrayLogBuffer.record("connect", "smart-protocol fallback to original config")
         ProtocolStore.clearFor(this, link)
         stopCoreAndHev()
-        val fallbackConfig = XrayConfigBuilder.buildConfig(link, SOCKS_PORT, hotspotPort, null)
+        val fallbackConfig = XrayConfigBuilder.buildConfig(
+            link, SOCKS_PORT, hotspotPort, null,
+            smartRouting = ProfileManager.loadSpeedOptimize(this)
+        )
         VpnStatus.setLastXrayConfig(fallbackConfig)
         if (!startCoreAndHev(tun, fallbackConfig)) {
             throw IllegalStateException("راه‌اندازی hev-socks5-tunnel ناموفق بود")

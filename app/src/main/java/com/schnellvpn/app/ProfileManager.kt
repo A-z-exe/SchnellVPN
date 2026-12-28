@@ -26,6 +26,7 @@ object ProfileManager {
     private const val KEY_LANGUAGE = "language"
     private const val KEY_SMART_CONNECT = "smart_connect"
     private const val KEY_SMART_PROTOCOL = "smart_protocol"
+    private const val KEY_SPEED_OPTIMIZE = "speed_optimize"
     private const val KEY_MR_NETWORK = "mr_network"
 
     private fun prefs(context: Context): SharedPreferences =
@@ -181,6 +182,14 @@ object ProfileManager {
 
     fun loadSmartProtocol(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SMART_PROTOCOL, false)
+
+    /** بهینه‌سازی سرعت: سایت‌های ایرانی مستقیم و بدون دور زدن VPN باز شوند. پیش‌فرض روشن. */
+    fun saveSpeedOptimize(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SPEED_OPTIMIZE, enabled).apply()
+    }
+
+    fun loadSpeedOptimize(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SPEED_OPTIMIZE, true)
 
     /** آقای شبکه: دستیار هوشمند اتوماتیک — انتخاب بهترین سرور و سوئیچ خودکار در قطعی. پیش‌فرض روشن. */
     fun saveMrNetwork(context: Context, enabled: Boolean) {

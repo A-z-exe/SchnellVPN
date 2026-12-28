@@ -5,7 +5,7 @@
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Version 1.8.3
+#   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -Version 1.8.4
 #   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -SkipAndroid
 #   powershell -ExecutionPolicy Bypass -File scripts/verify.ps1 -SkipPython
 #

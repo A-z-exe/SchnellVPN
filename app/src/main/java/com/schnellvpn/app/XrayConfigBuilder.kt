@@ -14,6 +14,17 @@ import java.net.URLDecoder
 object XrayConfigBuilder {
 
     /**
+     * دامنه‌های ایرانی پرکاربرد که با پسوند .ir نیستند. پسوند .ir به‌صورت
+     * `domain:ir` پوشش داده می‌شود؛ این لیست فقط سایت‌های .com/.app/.ai مهم را اضافه می‌کند.
+     */
+    private val IRANIAN_DIRECT_DOMAINS = listOf(
+        "digikala.com", "aparat.com", "filimo.com", "tamasha.com", "torob.com",
+        "sheypoor.com", "eitaa.com", "soroush.app", "bale.ai", "basalam.com",
+        "zarinpal.com", "maktabkhooneh.org", "faradars.org", "sibapp.com",
+        "vajehyab.com", "abadis.ir", "parsian.net", "parsonline.net", "snapp.com"
+    )
+
+    /**
      * Build the full Xray config. If [outboundOverride] is provided (a complete
      * outbound JSON string, e.g. from ProtocolStore), it is used as the first
      * outbound as-is (retagged to "proxy"). This lets the smart protocol tuner
@@ -24,7 +35,8 @@ object XrayConfigBuilder {
         link: String,
         socksPort: Int = 10808,
         hotspotHttpPort: Int = 0,
-        outboundOverride: String? = null
+        outboundOverride: String? = null,
+        smartRouting: Boolean = false
     ): String {
         val outbound = if (outboundOverride != null) {
             try {
@@ -96,6 +108,31 @@ object XrayConfigBuilder {
 
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "AsIs")
+            if (smartRouting) {
+                val rules = JSONArray()
+                // سایت‌های ایرانی مستقیم از اینترنت خود کاربر باز می‌شوند:
+                // نه از سرور خارج دور می‌زنند و نه پهنای باند VPN را مصرف می‌کنند.
+                rules.put(JSONObject().apply {
+                    put("type", "field")
+                    put("domain", JSONArray().apply {
+                        put("domain:ir")
+                        IRANIAN_DIRECT_DOMAINS.forEach { put("domain:$it") }
+                    })
+                    put("outboundTag", "DIRECT")
+                })
+                // آدرس‌های خصوصی/شبکه‌ی محلی هم هرگز نباید وارد تونل شوند.
+                rules.put(JSONObject().apply {
+                    put("type", "field")
+                    put("ip", JSONArray().apply {
+                        put("10.0.0.0/8")
+                        put("172.16.0.0/12")
+                        put("192.168.0.0/16")
+                        put("127.0.0.0/8")
+                    })
+                    put("outboundTag", "DIRECT")
+                })
+                put("rules", rules)
+            }
         })
 
         // Outbound traffic counters for libv2ray's queryAllOutboundTrafficStats().

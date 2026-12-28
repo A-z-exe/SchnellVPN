@@ -25,7 +25,9 @@ No account, no email, no ads, no analytics. The app does not collect browsing hi
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
 
-## What's new (1.8.3)
+## What's new (1.8.4)
+• Speed optimization (on by default): Iranian and local-network websites open directly without detouring through the VPN, so pages load faster and more VPN bandwidth is free
+• New Speed Test button: measures real ping, selects and recommends the best server, and shows the approximate download speed
 • Lighter and faster: removed continuous background/ring animations that kept the CPU/GPU busy while idle, so the app uses far less battery
 • Security hardening: stored profiles/subscription links are encrypted (DPAPI/authenticated encryption on desktop, Android Keystore AES-GCM on Android)
 • Xray core is verified against a pinned SHA-256 before launch; tampered binaries are refused

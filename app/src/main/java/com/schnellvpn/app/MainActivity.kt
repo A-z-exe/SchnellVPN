@@ -159,6 +159,9 @@ class MainActivity : ComponentActivity() {
     private var language by mutableStateOf(AppLanguage.FA)
     private var smartConnect by mutableStateOf(false)
     private var smartProtocol by mutableStateOf(false)
+    private var speedOptimize by mutableStateOf(true)
+    private var speedTesting by mutableStateOf(false)
+    private var speedResult by mutableStateOf<String?>(null)
     private var mrNetwork by mutableStateOf(true)
     private var tuningProtocol by mutableStateOf(false)
     private var showHotspotInfo by mutableStateOf(false)
@@ -276,6 +279,7 @@ class MainActivity : ComponentActivity() {
         Localization.language.value = language
         smartConnect = ProfileManager.loadSmartConnect(this)
         smartProtocol = ProfileManager.loadSmartProtocol(this)
+        speedOptimize = ProfileManager.loadSpeedOptimize(this)
         mrNetwork = ProfileManager.loadMrNetwork(this)
 
         setContent {
@@ -544,6 +548,19 @@ class MainActivity : ComponentActivity() {
                                                 smartProtocol = !smartProtocol
                                                 ProfileManager.saveSmartProtocol(this@MainActivity, smartProtocol)
                                             },
+                                            speedOptimize = speedOptimize,
+                                            onToggleSpeedOptimize = {
+                                                speedOptimize = !speedOptimize
+                                                ProfileManager.saveSpeedOptimize(this@MainActivity, speedOptimize)
+                                                showToast(
+                                                    scope,
+                                                    if (speedOptimize) "بهینه‌سازی سرعت روشن شد — برای اعمال، اتصال را دوباره وصل کن"
+                                                    else "بهینه‌سازی سرعت خاموش شد — برای اعمال، اتصال را دوباره وصل کن"
+                                                )
+                                            },
+                                            speedTesting = speedTesting,
+                                            speedResult = speedResult,
+                                            onSpeedTest = { runSpeedTest(scope) },
                                             mrNetwork = mrNetwork,
                                             onToggleMrNetwork = {
                                                 mrNetwork = !mrNetwork
@@ -1395,6 +1412,77 @@ class MainActivity : ComponentActivity() {
                 ping == 0 -> showToast(scope, "Local — بالاست")
                 ping == null -> showToast(scope, "سرور پاسخ نداد")
                 else -> showToast(scope, "پینگ: $ping ms")
+            }
+        }
+    }
+
+    /**
+     * تست سرعت ساده: پینگ واقعی همه‌ی سرورها، انتخاب بهترین سرور و سنجش سرعت
+     * دانلود تقریبی از همان سرور. نتیجه در بخش «بهینه‌سازی سرعت» نمایش داده می‌شود.
+     */
+    private fun runSpeedTest(scope: kotlinx.coroutines.CoroutineScope) {
+        if (speedTesting) return
+        if (servers.isEmpty()) {
+            showToast(scope, "سروری موجود نیست")
+            return
+        }
+        if (!NetworkUtils.hasInternet(this)) {
+            showToast(scope, "اینترنت گوشی وصل نیست — اول وای‌فای یا دیتا را روشن کن")
+            return
+        }
+        scope.launch {
+            speedTesting = true
+            speedResult = "در حال تست پینگ و سرعت…"
+            try {
+                val results = measurePings(servers.toList())
+                if (results == null) {
+                    speedResult = null
+                    showToast(scope, "تست تأخیر واقعی انجام نشد — دوباره تلاش کن")
+                    return@launch
+                }
+                val selectedLink = servers.find { it.id == selectedServerId }?.link
+                val (sorted, newSelected) = ServerListOps.applyPings(
+                    servers.toList(), results, selectedLink
+                )
+                servers.clear(); servers.addAll(sorted)
+                selectedServerId = newSelected
+                syncActiveProfile()
+                val best = sorted
+                    .filter {
+                        val p = it.pingMs
+                        p != null && p > 0 && !PingTester.isLocalLink(it.link) && !ServerListOps.isInfoLink(it.link)
+                    }
+                    .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
+                if (best == null) {
+                    speedResult = null
+                    showToast(scope, "هیچ سرور سالمی پاسخ نداد")
+                    return@launch
+                }
+                selectedServerId = best.id
+                syncActiveProfile()
+                val connectedNow = VpnStatus.isConnected.value
+                val sameAsCurrent = connectedNow && VpnStatus.currentServerLink.value == best.link
+                val mbps = withContext(Dispatchers.IO) {
+                    try {
+                        if (sameAsCurrent) SpeedTester.downloadViaSocks(SchnellVpnService.SOCKS_PORT)
+                        else SpeedTester.downloadWithTempCore(this@MainActivity, best.link)
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                val ping = best.pingMs
+                speedResult = buildString {
+                    append("پینگ: ").append(ping?.let { "$it ms" } ?: "—")
+                    append(" · سرعت دانلود: ")
+                    append(if (mbps != null) "%.1f Mbps".format(mbps) else "نامشخص")
+                    append("\nبهترین سرور: ").append(best.name)
+                }
+                showToast(scope, "بهترین سرور انتخاب شد: ${best.name}")
+            } catch (e: Exception) {
+                speedResult = null
+                showToast(scope, "تست سرعت انجام نشد — دوباره تلاش کن")
+            } finally {
+                speedTesting = false
             }
         }
     }
@@ -2458,6 +2546,11 @@ fun SettingsScreen(
     onToggleSmartConnect: () -> Unit,
     smartProtocol: Boolean,
     onToggleSmartProtocol: () -> Unit,
+    speedOptimize: Boolean,
+    onToggleSpeedOptimize: () -> Unit,
+    speedTesting: Boolean,
+    speedResult: String?,
+    onSpeedTest: () -> Unit,
     mrNetwork: Boolean,
     onToggleMrNetwork: () -> Unit,
     tuningProtocol: Boolean,
@@ -2600,6 +2693,31 @@ fun SettingsScreen(
                         .clickable { onShowHotspotInfo() }
                         .padding(horizontal = 14.dp, vertical = 13.dp)
                 )
+            }
+
+            SettingsSectionLabel(colors, "بهینه‌سازی سرعت")
+            SettingsGroup(colors) {
+                SettingRow(
+                    colors,
+                    "بهینه‌سازی سرعت",
+                    "پیشنهادی: سایت‌های ایرانی مستقیم و بدون دور زدن VPN باز می‌شوند و سرعت بیشتر می‌شود",
+                    speedOptimize,
+                    onToggleSpeedOptimize
+                )
+                SettingsDivider(colors)
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    PrimaryButton(
+                        colors,
+                        if (speedTesting) "در حال تست سرعت…" else "تست سرعت",
+                        onClick = { if (!speedTesting) onSpeedTest() }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        speedResult
+                            ?: "پینگ سرورها، سرعت دانلود تقریبی و بهترین سرور پیشنهادی را اندازه می‌گیرد.",
+                        color = colors.textDim, fontSize = 11.sp
+                    )
+                }
             }
 
             SettingsSectionLabel(colors, "به‌روزرسانی")

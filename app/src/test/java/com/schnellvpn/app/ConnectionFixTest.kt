@@ -75,4 +75,37 @@ class ConnectionFixTest {
         assertEquals("UDP/443 should NOT be blocked", 0, blockingRules)
     }
 
+    @Test
+    fun smartRoutingDirectsIranianDomainsAndPrivateIps() {
+        val link = "vless://$uuid@example.com:443?type=tcp&security=reality&pbk=KEY&sni=s.example.com#r"
+        val config = JSONObject(XrayConfigBuilder.buildConfig(link, smartRouting = true))
+        val rules = config.getJSONObject("routing").getJSONArray("rules")
+        assertTrue("smart routing should add rules", rules.length() >= 2)
+
+        val directDomainRule = (0 until rules.length())
+            .map { rules.getJSONObject(it) }
+            .firstOrNull { it.optString("outboundTag") == "DIRECT" && it.has("domain") }
+            ?: throw AssertionError("Missing DIRECT domain rule")
+        val domains = directDomainRule.getJSONArray("domain")
+        val values = (0 until domains.length()).map { domains.getString(it) }
+        assertTrue("Should route .ir domains directly", values.contains("domain:ir"))
+        assertTrue("Should route digikala directly", values.contains("domain:digikala.com"))
+
+        val privateIpRule = (0 until rules.length())
+            .map { rules.getJSONObject(it) }
+            .firstOrNull { it.optString("outboundTag") == "DIRECT" && it.has("ip") }
+            ?: throw AssertionError("Missing DIRECT private-IP rule")
+        val ips = privateIpRule.getJSONArray("ip")
+        val ipValues = (0 until ips.length()).map { ips.getString(it) }
+        assertTrue("Should route LAN directly", ipValues.contains("192.168.0.0/16"))
+    }
+
+    @Test
+    fun smartRoutingDisabledHasNoRules() {
+        val link = "vless://$uuid@example.com:443?type=tcp&security=reality&pbk=KEY&sni=s.example.com#r"
+        val config = JSONObject(XrayConfigBuilder.buildConfig(link, smartRouting = false))
+        val rules = config.getJSONObject("routing").optJSONArray("rules")
+        assertEquals("No routing rules when smart routing is off", 0, rules?.length() ?: 0)
+    }
+
 }
