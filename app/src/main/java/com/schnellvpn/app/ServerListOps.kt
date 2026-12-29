@@ -131,4 +131,26 @@ object ServerListOps {
         val withPing = numbered.map { it.copy(pingMs = pings[it.id]) }
         return renumber(sortByPing(withPing), selectedLink)
     }
+
+    /**
+     * «آقای شبکه» — failover: candidate servers are non-blank links different from [currentLink],
+     * not yet in [tried], and not local/info links; among them the lowest ping wins
+     * (unreachable last). No candidate → null (nothing else to try).
+     */
+    fun nextFailover(
+        servers: List<VpnServer>,
+        currentLink: String,
+        tried: Set<String>
+    ): VpnServer? {
+        return servers
+            .filter {
+                it.link.isNotBlank() &&
+                    it.link != currentLink &&
+                    it.link !in tried &&
+                    !isLocalLink(it.link) &&
+                    !isInfoLink(it.link)
+            }
+            .sortedBy { it.pingMs ?: Int.MAX_VALUE }
+            .firstOrNull()
+    }
 }

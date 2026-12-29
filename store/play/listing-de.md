@@ -11,8 +11,7 @@ SchnellVPN ist ein kostenloser, quelloffener VPN-Client auf Basis von Xray-core.
 
 Funktionen:
 • Echte Verbindungsprüfung — „Verbunden“ erscheint erst nach einer erfolgreichen Anfrage durch den Tunnel
-• Smart Connect — misst alle Server und verbindet den schnellsten, mit automatischem Failover
-• Mr. Network — wählt bei Verbindungsabbruch automatisch den besten Ersatzserver
+• Mr. Network (🧑‍💻) — die einzige Smart-Option (standardmäßig aktiv): misst alle Server und verbindet den schnellsten; bei einem Abbruch wird automatisch auf den besten Ersatzserver umgeschaltet und gemeldet
 • Mehrere unabhängige Profile mit eigenen Servern
 • Split Tunneling — Apps wählen, die das VPN umgehen
 • Hotspot-Freigabe über einen lokalen Proxy (ohne Root)
@@ -24,6 +23,12 @@ Datenschutz:
 Kein Konto, keine E-Mail, keine Werbung, kein Analytics. Die App sammelt keine Surfhistorie, DNS-Abfragen oder Tunnel-Daten. Jede Installation sendet eine zufällige Installations-ID, Plattform, Version und Sprache an den Hinweis-Server des Projekts; ist er nicht erreichbar, funktioniert die App normal weiter. Vollständige Richtlinie: https://a-z-exe.github.io/SchnellVPN/privacy.html
 
 SchnellVPN ist Open Source unter der MIT-Lizenz. Die Play-Version aktualisiert sich über Google Play und verkauft keine Abos innerhalb der App.
+
+## Neuerungen (1.8.5)
+• Smart Connect vollständig in Mr. Network zusammengeführt: eine Option (standardmäßig aktiv) misst alle Server und verbindet den schnellsten; bei einem Abbruch wird automatisch auf den besten Ersatzserver umgeschaltet und gemeldet. Nutzer mit aktiver Smart Connect behalten dasselbe Verhalten
+• Symbol für Mr. Network (🧑‍💻) in den Kopfzeilen von Start- und Serverseite; der Akzentring leuchtet, solange Mr. Network aktiviert ist
+• Moment-Animationen: Der Verbindungsring dreht sich nur beim Verbinden und pulsiert kurz beim Trennen — ein ruhiger Bildschirm kostet ~0% CPU/Akku
+• Beibehalten: Geschwindigkeitsoptimierung (direkte iranische/lokale Websites), Geschwindigkeitstest und alle Sicherheitsverbesserungen aus 1.8.4
 
 ## Neuerungen (1.8.4)
 • Geschwindigkeitsoptimierung (standardmäßig aktiv): iranische Websites und lokale Netzwerke laufen direkt ohne Umweg über das VPN – Seiten laden schneller und mehr VPN-Bandbreite bleibt frei

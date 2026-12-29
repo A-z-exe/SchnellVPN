@@ -167,14 +167,6 @@ object ProfileManager {
     fun loadLanguage(context: Context): String =
         prefs(context).getString(KEY_LANGUAGE, "fa") ?: "fa"
 
-    /** اتصال هوشمند: تست سرورها، انتخاب بهترین و سوئیچ خودکار در صورت قطعی. */
-    fun saveSmartConnect(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SMART_CONNECT, enabled).apply()
-    }
-
-    fun loadSmartConnect(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SMART_CONNECT, false)
-
     /** انتخاب هوشمند پروتکل: تست ترکیب‌های پروتکل و اعمال بهترین روی اتصال. */
     fun saveSmartProtocol(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_SMART_PROTOCOL, enabled).apply()
@@ -191,13 +183,19 @@ object ProfileManager {
     fun loadSpeedOptimize(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SPEED_OPTIMIZE, true)
 
-    /** آقای شبکه: دستیار هوشمند اتوماتیک — انتخاب بهترین سرور و سوئیچ خودکار در قطعی. پیش‌فرض روشن. */
+    /** آقای شبکه: دستیار هوشمند اتوماتیک — انتخاب بهترین سرور، سوئیچ خودکار در قطعی و تست سرعت. پیش‌فرض روشن. */
     fun saveMrNetwork(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_MR_NETWORK, enabled).apply()
+        // «اتصال هوشمند» تکی حذف شده و به آقای شبکه ادغام شد؛ کلید قدیمی هم همگام می‌شود.
+        prefs(context).edit()
+            .putBoolean(KEY_MR_NETWORK, enabled)
+            .putBoolean(KEY_SMART_CONNECT, enabled)
+            .apply()
     }
 
+    /** اگر کاربر قدیمی «اتصال هوشمند» را روشن داشته باشد، آقای شبکه هم فعال حساب می‌شود. */
     fun loadMrNetwork(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_MR_NETWORK, true)
+        prefs(context).getBoolean(KEY_MR_NETWORK, true) ||
+            prefs(context).getBoolean(KEY_SMART_CONNECT, false)
 
     fun saveAutoConnect(context: Context, enabled: Boolean) {
         prefs(context).edit()

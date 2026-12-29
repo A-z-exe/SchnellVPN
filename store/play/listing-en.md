@@ -11,8 +11,7 @@ SchnellVPN is a free, open-source VPN client powered by Xray-core. It supports V
 
 Features:
 • Real connection check — “Connected” only appears after a real request succeeds through the tunnel
-• Smart connect — measures every server and joins the fastest, with automatic failover
-• Mr. Network auto-assistant — picks the best replacement server when the connection drops
+• Mr. Network (🧑‍💻) — the single smart option (on by default): measures every server and joins the fastest; on a drop it automatically fails over to the best replacement and notifies you
 • Multiple independent profiles, each with its own servers
 • Split tunneling — choose apps that bypass the VPN
 • Hotspot sharing via a local proxy (no root)
@@ -24,6 +23,12 @@ Privacy:
 No account, no email, no ads, no analytics. The app does not collect browsing history, DNS queries or tunnel traffic. Each install sends a random installation ID, platform, app version and language to the project's notice server so it can receive announcements; the app works normally if the server is unreachable. Read the full policy at https://a-z-exe.github.io/SchnellVPN/privacy.html
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
+
+## What's new (1.8.5)
+• Smart Connect fully merged into Mr. Network: one option (on by default) that measures every server and joins the fastest; on a drop it automatically fails over to the best alternative and notifies you. Users who had Smart Connect on keep the same behavior
+• Mr. Network symbol (🧑‍💻) in the Home and Servers headers; the accent ring stays lit while Mr. Network is on
+• Moment-only animations: the connection ring spins only while connecting and gives one short pulse on disconnect — an idle screen costs ~0% CPU/battery
+• Kept: speed optimization (direct Iranian/local-site traffic), the Speed Test button and all 1.8.4 security improvements
 
 ## What's new (1.8.4)
 • Speed optimization (on by default): Iranian and local-network websites open directly without detouring through the VPN, so pages load faster and more VPN bandwidth is free

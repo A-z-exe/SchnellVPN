@@ -407,12 +407,11 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                     failures++
                     VpnStatus.setDataFlowing(false)
                     if (failures >= 4) {
-                        val smart = ProfileManager.loadSmartConnect(this@SchnellVpnService)
+                        // آقای شبکه = اتصال هوشمند + دستیار خودکار (کلید قدیمی smart_connect هم می‌خواند)
                         val mr = ProfileManager.loadMrNetwork(this@SchnellVpnService)
-                        val auto = smart || mr
-                        if (auto && tryFailover()) break
-                        if (auto) {
-                            if (mr) mrNotice("همه سرورها در دسترس نبودند؛ اتصال را دستی برقرار کن")
+                        if (mr && tryFailover()) break
+                        if (mr) {
+                            mrNotice("همه سرورها در دسترس نبودند؛ اتصال را دستی برقرار کن")
                             VpnStatus.setLastError("هیچ سرور دیگری جواب نداد — اتصال قطع شد")
                         } else {
                             VpnStatus.setLastError("داده‌ای از تونل رد نمی‌شود — اتصال قطع شد")
@@ -426,24 +425,16 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     }
 
     /**
-     * در حالت «اتصال هوشمند» یا «آقای شبکه»، وقتی سرور فعلی جواب نمی‌دهد به سرور بعدی
-     * (کم‌ترین پینگ) سوئیچ می‌کند. انتخاب پروفایل در ProfileStore ذخیره می‌شود تا UI هم همگام شود.
+     * در حالت «آقای شبکه» (دستیار هوشمند؛ شامل رفتار قدیمی «اتصال هوشمند»)، وقتی سرور فعلی
+     * جواب نمی‌دهد به سرور بعدی (کم‌ترین پینگ) سوئیچ می‌کند. انتخاب پروفایل در ProfileStore
+     * ذخیره می‌شود تا UI هم همگام شود.
      */
     private fun tryFailover(): Boolean {
         val oldLink = currentLink ?: return false
         val profiles = ProfileStore.load(this)
         val activeId = ProfileStore.loadActiveId(this)
         val profile = profiles.find { it.id == activeId } ?: return false
-        val next = profile.servers
-            .filter {
-                it.link.isNotBlank() &&
-                    it.link != oldLink &&
-                    it.link !in failoverTried &&
-                    !ServerListOps.isLocalLink(it.link) &&
-                    !ServerListOps.isInfoLink(it.link)
-            }
-            .sortedBy { it.pingMs ?: Int.MAX_VALUE }
-            .firstOrNull() ?: return false
+        val next = ServerListOps.nextFailover(profile.servers, oldLink, failoverTried) ?: return false
 
         Log.d(TAG, "Failover → ${next.name}")
         failoverTried.add(oldLink)

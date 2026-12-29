@@ -8,7 +8,7 @@
 
 ## ۱. خروجی‌های هر ریلیز
 
-با هر تگ `v*` (مثلاً `v1.8.4`) این فایل‌ها ساخته و به ریلیز گیت‌هاب ضمیمه می‌شوند:
+با هر تگ `v*` (مثلاً `v1.8.5`) این فایل‌ها ساخته و به ریلیز گیت‌هاب ضمیمه می‌شوند:
 
 | فایل | برای | توضیح |
 | --- | --- | --- |
@@ -115,11 +115,11 @@
 ```powershell
 powershell -File windows\build-msix.ps1 `
   -ExePath windows\dist\SchnellVPN.exe `
-  -Version 1.8.4 `
+  -Version 1.8.5 `
   -IdentityName "<App identity Name>" `
   -Publisher "CN=<Publisher ID>" `
   -PublisherDisplayName "A-z-exe" `
-  -OutputPath "dist\SchnellVPN-1.8.4.msix"
+  -OutputPath "dist\SchnellVPN-1.8.5.msix"
 ```
 
 ### ۴.۲. هویت اپ در Partner Center (مهم)

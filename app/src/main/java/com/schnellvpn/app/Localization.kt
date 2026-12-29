@@ -106,18 +106,6 @@ private val TRANSLATIONS: Map<String, List<String>> = mapOf(
     "تم شیشه‌ای" to listOf("Glass theme", "Glas-Design", "글래스 테마", "ガラステーマ"),
     "ظاهر شیشه‌ای در همه‌ی صفحه‌ها" to listOf("Glass look on all screens", "Glas-Optik auf allen Seiten", "모든 화면에 글래스 스타일", "全画面ガラス調"),
     "اتصال خودکار در بوت" to listOf("Auto-connect on boot", "Automatisch beim Start verbinden", "부팅 시 자동 연결", "起動時に自動接続"),
-    "اتصال هوشمند (بهترین سرور)" to listOf(
-        "Smart connect (best server)",
-        "Smart-Verbindung (bester Server)",
-        "스마트 연결 (최적 서버)",
-        "スマート接続（最適サーバー）"
-    ),
-    "دکمه‌ی ⚡ سریع‌ترین را وصل می‌کند؛ در صورت قطعی خودکار سوئیچ می‌شود" to listOf(
-        "⚡ connects the fastest; auto-switches on failure",
-        "⚡ verbindet den schnellsten; wechselt bei Ausfall automatisch",
-        "⚡ 가장 빠른 서버로 연결, 실패 시 자동 전환",
-        "⚡ 最速に接続し、失敗時は自動切替"
-    ),
     "در حال تست سرورها…" to listOf("Testing servers…", "Server werden getestet…", "서버 테스트 중…", "サーバーをテスト中…"),
 
     // آقای شبکه (دستیار هوشمند اتوماتیک)
@@ -128,11 +116,11 @@ private val TRANSLATIONS: Map<String, List<String>> = mapOf(
         "Mr. 네트워크 (자동 도우미)",
         "Mr. ネットワーク（自動アシスタント）"
     ),
-    "در صورت قطعی، بهترین سرور جایگزین را انتخاب می‌کند و با اعلان خبرت می‌کند" to listOf(
-        "On a drop, picks the best alternative server and notifies you",
-        "Bei Ausfall wählt er den besten Ersatzserver und benachrichtigt dich",
-        "끊김 시 최고의 대체 서버를 선택하고 알립니다",
-        "切断時に最適な代替サーバーを選択し、通知します"
+    "بهترین سرور را انتخاب و وصل می‌کند؛ در صورت قطعی خودکار سرور جایگزین می‌شود و با اعلان خبرت می‌کند" to listOf(
+        "Picks and connects the best server; auto-switches to a backup and notifies you on a drop",
+        "Wählt den besten Server und verbindet; bei Ausfall automatisch auf Ersatzserver umgeschaltet und du wirst benachrichtigt",
+        "최고의 서버를 선택해 연결하고, 끊김 시 자동 대체 서버로 전환하며 알림을 보냅니다",
+        "最速サーバーを選択して接続；切断時は自動的に代替サーバーへ切り替え、通知でお知らせ"
     ),
     "فعال — بهترین سرور را برایت انتخاب می‌کند" to listOf(
         "On — picks the best server for you",

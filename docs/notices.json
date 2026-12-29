@@ -2,6 +2,26 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-8-5-2026",
+      "level": "info",
+      "platforms": [
+        "android"
+      ],
+      "min_version": "1.7.8",
+      "max_version": "1.8.4",
+      "update": true,
+      "title": {
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۸.۵",
+        "en": "Update to version 1.8.5",
+        "de": "Update auf Version 1.8.5"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۸.۵ گزینهٔ «اتصال هوشمند» را کاملاً به «آقای شبکه» ادغام می‌کند: آقای شبکه (پیش‌فرض روشن) بهترین سرور را انتخاب و وصل می‌کند و در صورت قطعی خودکار سرور جایگزین می‌شود و با اعلان خبرت می‌کند. انیمیشن‌ها هم حالا فقط لحظه‌ای‌اند: قوس گیج اتصال هنگام اتصال می‌چرخد و هنگام قطعی یک نبض کوتاه دارد؛ در حالت بیکار مصرف CPU و باتری تقریباً صفر است. نماد آقای شبکه (🧑‍💻) در نوار بالای صفحهٔ اصلی و سرورها قرار دارد.",
+        "en": "Version 1.8.5 fully merges Smart Connect into Mr. Network: Mr. Network (on by default) picks and connects the best server and, on a drop, automatically switches to a backup server and notifies you. Animations are now moment-only: the connection ring spins while connecting and gives a short pulse on disconnect, so an idle screen costs almost no CPU or battery. The Mr. Network symbol (🧑‍💻) sits in the header of the Home and Servers screens.",
+        "de": "Version 1.8.5 führt Smart-Verbindung vollständig in Herr Netzwerk zusammen: Herr Netzwerk (standardmäßig aktiv) wählt den besten Server und verbindet, und schaltet bei einem Abbruch automatisch auf einen Ersatzserver um und meldet sich. Animationen sind jetzt nur noch momentar: Der Verbindungsring dreht sich beim Verbinden und pulsiert kurz beim Trennen, sodass ein ruhiger Bildschirm kaum CPU oder Akku kostet. Das Symbol für Herr Netzwerk (🧑‍💻) steht in der Kopfzeile der Start- und Serverseite."
+      }
+    },
+    {
       "id": "update-to-1-8-4-2026",
       "level": "info",
       "platforms": [

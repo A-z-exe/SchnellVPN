@@ -86,6 +86,36 @@ class ServerListOpsTest {
     }
 
     @Test
+    fun nextFailoverPicksLowestPingAndSkipsCurrentTriedLocalAndInfo() {
+        val local = "vless://11111111-2222-3333-4444-555555555555@127.0.0.1:1080?type=tcp#local"
+        val servers = listOf(
+            srv(1, "https://a.example/sub", 400, urlA),
+            srv(2, "https://fast.example/sub", 30, urlA),
+            srv(3, "https://slow.example/sub", 900, urlA),
+            srv(4, local, null, urlA),
+            srv(5, infoLink, 1, urlA),
+            srv(6, "", 10, urlA)
+        )
+
+        val next = ServerListOps.nextFailover(servers, "https://a.example/sub", emptySet())
+        assertEquals("https://fast.example/sub", next?.link)
+
+        // current and already-tried candidates are skipped
+        val skipped = ServerListOps.nextFailover(
+            servers, "https://a.example/sub", setOf("https://fast.example/sub")
+        )
+        assertEquals("https://slow.example/sub", skipped?.link)
+
+        // no candidate left → null (nothing else to try)
+        val none = ServerListOps.nextFailover(
+            listOf(srv(1, "https://a.example/sub"), srv(2, local), srv(3, infoLink)),
+            "https://a.example/sub",
+            emptySet()
+        )
+        assertEquals(null, none)
+    }
+
+    @Test
     fun applyPingsSortsRenumbersAndKeepsSelectionByLink() {
         val numbered = listOf(srv(1, "slow"), srv(2, "fast"), srv(3, "dead"), srv(4, "mid"))
         val pings: Map<Int, Int?> = mapOf(1 to 400, 2 to 30, 3 to null, 4 to 90)

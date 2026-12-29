@@ -14,7 +14,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
@@ -38,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -157,7 +159,6 @@ class MainActivity : ComponentActivity() {
     private var shareData by mutableStateOf<ShareData?>(null)
     private var updateState by mutableStateOf<UpdateUiState>(UpdateUiState.Idle)
     private var language by mutableStateOf(AppLanguage.FA)
-    private var smartConnect by mutableStateOf(false)
     private var smartProtocol by mutableStateOf(false)
     private var speedOptimize by mutableStateOf(true)
     private var speedTesting by mutableStateOf(false)
@@ -277,7 +278,6 @@ class MainActivity : ComponentActivity() {
         triggerApps = ProfileManager.loadTriggerApps(this)
         language = AppLanguage.fromCode(ProfileManager.loadLanguage(this))
         Localization.language.value = language
-        smartConnect = ProfileManager.loadSmartConnect(this)
         smartProtocol = ProfileManager.loadSmartProtocol(this)
         speedOptimize = ProfileManager.loadSpeedOptimize(this)
         mrNetwork = ProfileManager.loadMrNetwork(this)
@@ -419,6 +419,7 @@ class MainActivity : ComponentActivity() {
                                             activeProfileId = activeProfileId,
                                             onSwitchProfile = { switchProfile(it) },
                                             onToggleConnect = { toggleConnect(scope) },
+                                            onMrNetwork = { mrNetworkConnect(scope) },
                                             onOpenServers = { currentTab = Tab.SERVERS },
                                             onOpenSettings = { currentTab = Tab.SETTINGS },
                                             onAddLink = { addLinkInput = ""; showAddLinkDialog = true }
@@ -432,6 +433,7 @@ class MainActivity : ComponentActivity() {
                                             selectedId = selectedServerId,
                                             refreshing = refreshing,
                                             refreshingProfileId = refreshingProfileId,
+                                            mrNetwork = mrNetwork,
                                             collapsedProfileIds = collapsedProfiles,
                                             onToggleProfile = { toggleProfileCollapsed(it) },
                                             onSwitchProfile = { switchProfile(it) },
@@ -489,7 +491,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
-                                            onSmartConnect = { smartConnectAndConnect(scope) },
+                                            onMrNetwork = { mrNetworkConnect(scope) },
                                             onEditServer = { s ->
                                                 editingServerId = s.id
                                                 editServerName = s.name
@@ -537,11 +539,6 @@ class MainActivity : ComponentActivity() {
                                             onToggleAutoConnect = {
                                                 autoConnect = !autoConnect
                                                 ProfileManager.saveAutoConnect(this@MainActivity, autoConnect)
-                                            },
-                                            smartConnect = smartConnect,
-                                            onToggleSmartConnect = {
-                                                smartConnect = !smartConnect
-                                                ProfileManager.saveSmartConnect(this@MainActivity, smartConnect)
                                             },
                                             smartProtocol = smartProtocol,
                                             onToggleSmartProtocol = {
@@ -855,10 +852,11 @@ class MainActivity : ComponentActivity() {
                 ProfileManager.saveLanguage(this, lang.code)
                 "done"
             }
-            "smart_connect" -> {
+            "smart_connect", "mr_network" -> {
+                // «اتصال هوشمند» تکی حذف و به آقای شبکه ادغام شد؛ فرمان قدیمی هم همین را می‌زند.
                 if (value !is Boolean) return "ignored"
-                smartConnect = value
-                ProfileManager.saveSmartConnect(this, value)
+                mrNetwork = value
+                ProfileManager.saveMrNetwork(this, value)
                 "done"
             }
             "smart_protocol" -> {
@@ -1487,8 +1485,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** تست همه‌ی سرورها، انتخاب بهترین و اتصال. اگر سرور جواب نداد، سرویس خودش سوئیچ می‌کند. */
-    private fun smartConnectAndConnect(scope: kotlinx.coroutines.CoroutineScope) {
+    /** «آقای شبکه»: تست همه‌ی سرورها، انتخاب بهترین و اتصال. اگر سرور جواب نداد، خودش سوئیچ می‌کند. */
+    private fun mrNetworkConnect(scope: kotlinx.coroutines.CoroutineScope) {
         if (servers.isEmpty()) {
             showToast(scope, "سروری موجود نیست")
             return
@@ -1736,7 +1734,8 @@ fun HomeScreen(
     onToggleConnect: () -> Unit,
     onOpenServers: () -> Unit,
     onOpenSettings: () -> Unit,
-    onAddLink: () -> Unit = onOpenServers
+    onAddLink: () -> Unit = onOpenServers,
+    onMrNetwork: () -> Unit
 ) {
     val ctx = LocalContext.current
     val playBuild = PlayUpdateBridge.isPlay()
@@ -1755,6 +1754,17 @@ fun HomeScreen(
                 }
                 Text("SchnellVPN", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    // نماد «آقای شبکه» — دستیار هوشمند: بهترین سرور + سوئیچ خودکار
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (mrNetwork) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable(onClick = onMrNetwork),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("🧑‍💻", fontSize = 17.sp)
+                    }
                     if (!playBuild) {
                         IconAction(colors, Icons.Filled.CreditCard, "خرید اشتراک", tint = colors.textDim) {
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHECKOUT_URL)))
@@ -2016,9 +2026,39 @@ fun ConnectGauge(
     isDark: Boolean,
     onClick: () -> Unit
 ) {
-    // Static gauge: no infinite transition, so an idle screen costs ~0% CPU.
-    val spin = 0f
-    val pulse = 0.85f
+    // Anیمیشن‌های لحظه‌ای: چرخش قوس فقط هنگام اتصال و نبض کوتاه فقط هنگام قطع؛
+    // در حالت بیکار هیچ ترنزیشن و بازنگاری دائمی نداریم (~0% CPU).
+    val spin = remember { Animatable(0f) }
+    val pulse = remember { Animatable(0.85f) }
+    val spinAngle by spin.asState()
+    val pulseValue by pulse.asState()
+
+    // لحظه‌ی اتصال: قوس ۳۶۰ درجه به‌صورت پیوسته می‌چرخد (فقط وقتی connecting=true فعال است).
+    LaunchedEffect(connecting) {
+        if (connecting) {
+            spin.animateTo(
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1100, 0, LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                )
+            )
+        } else {
+            spin.snapTo(0f)
+        }
+    }
+
+    // لحظه‌ی قطع: یک نبض کوتاه «ریلکس» می‌کند و سپس کاملاً بیکار می‌شود.
+    // فقط وقتی واقعاً از حالت متصل به گسسته تغییر کنیم اجرا می‌شود (نه هنگام بار اولیه).
+    val wasConnected = remember { mutableStateOf(connected) }
+    LaunchedEffect(connected) {
+        if (!connected && wasConnected.value) {
+            pulse.animateTo(0.4f, tween(220, easing = FastOutSlowInEasing))
+            delay(120)
+            pulse.animateTo(0.85f, tween(380, easing = FastOutSlowInEasing))
+        }
+        wasConnected.value = connected
+    }
 
     val ringStart = when {
         connected -> Color(0xFF4ADE9F)
@@ -2054,7 +2094,7 @@ fun ConnectGauge(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        glow.copy(alpha = 0.30f * pulse),
+                        glow.copy(alpha = 0.30f * pulseValue),
                         glow.copy(alpha = 0.10f),
                         Color.Transparent
                     ),
@@ -2073,7 +2113,7 @@ fun ConnectGauge(
             )
             // Animated sweep arc while connecting.
             if (connecting) {
-                rotate(degrees = spin, pivot = center) {
+                rotate(degrees = spinAngle, pivot = center) {
                     drawArc(
                         color = ringStart,
                         startAngle = 0f,
@@ -2146,6 +2186,7 @@ fun ServersScreen(
     selectedId: Int,
     refreshing: Boolean,
     refreshingProfileId: Int,
+    mrNetwork: Boolean,
     collapsedProfileIds: List<Int>,
     onToggleProfile: (Int) -> Unit,
     onSwitchProfile: (Int) -> Unit,
@@ -2156,7 +2197,7 @@ fun ServersScreen(
     onRefreshProfile: (Int) -> Unit,
     onSelect: (Int, Int) -> Unit,
     onTestPings: () -> Unit,
-    onSmartConnect: () -> Unit,
+    onMrNetwork: () -> Unit,
     onEditServer: (VpnServer) -> Unit,
     onImport: () -> Unit,
     onScanQr: () -> Unit
@@ -2170,7 +2211,17 @@ fun ServersScreen(
             // Minimal top bar like the Happ main screen.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    IconAction(colors, Icons.Filled.Bolt, "اتصال هوشمند", tint = colors.accent) { onSmartConnect() }
+                    // نماد «آقای شبکه» — همان رفتار قدیمی «اتصال هوشمند» (بهترین سرور + سوئیچ خودکار)
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (mrNetwork) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable(onClick = { onMrNetwork() }),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("🧑‍💻", fontSize = 17.sp)
+                    }
                 }
                 Text("سرورها", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -2542,8 +2593,6 @@ fun SettingsScreen(
     onToggleGlass: () -> Unit,
     autoConnect: Boolean,
     onToggleAutoConnect: () -> Unit,
-    smartConnect: Boolean,
-    onToggleSmartConnect: () -> Unit,
     smartProtocol: Boolean,
     onToggleSmartProtocol: () -> Unit,
     speedOptimize: Boolean,
@@ -2627,16 +2676,8 @@ fun SettingsScreen(
                 SettingsDivider(colors)
                 SettingRow(
                     colors,
-                    "اتصال هوشمند (بهترین سرور)",
-                    "دکمه‌ی ⚡ سریع‌ترین را وصل می‌کند؛ در صورت قطعی خودکار سوئیچ می‌شود",
-                    smartConnect,
-                    onToggleSmartConnect
-                )
-                SettingsDivider(colors)
-                SettingRow(
-                    colors,
                     "آقای شبکه (دستیار هوشمند اتوماتیک)",
-                    "در صورت قطعی، بهترین سرور جایگزین را انتخاب می‌کند و با اعلان خبرت می‌کند",
+                    "بهترین سرور را انتخاب و وصل می‌کند؛ در صورت قطعی خودکار سرور جایگزین می‌شود و با اعلان خبرت می‌کند",
                     mrNetwork,
                     onToggleMrNetwork
                 )
