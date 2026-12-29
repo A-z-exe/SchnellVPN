@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from .config import build_delay_probe_config
-from .links import endpoint_of, is_local_link
+from .links import endpoint_of, is_info_link, is_local_link
 from .models import VpnServer
 from .netprobe import (
     WARMUP_MS,
@@ -81,7 +81,10 @@ def measure_delays(
     remote: list[VpnServer] = []
     links: list[str] = []
     for server in servers:
-        if is_local_link(server.link):
+        if server.is_info:
+            # Informational `.info` entries must never be contacted.
+            result[server.id] = None
+        elif is_local_link(server.link):
             result[server.id] = 0
         else:
             remote.append(server)

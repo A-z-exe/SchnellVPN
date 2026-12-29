@@ -1,5 +1,8 @@
 package com.schnellvpn.app
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * Pure list logic (no Android classes) so it can be unit-tested on a plain JVM.
  */
@@ -82,14 +85,63 @@ object ServerListOps {
      * انتقال دیتا به آن‌ها وصل شد.
      */
     fun isInfoHost(host: String): Boolean {
-        val h = host.trim().trimEnd('.').lowercase()
+        var h = host.trim().trimEnd('.').lowercase()
+        if (h.startsWith("[") && h.contains("]")) {
+            h = h.substring(1, h.indexOf("]"))
+        } else if (h.count { it == ':' } == 1) {
+            h = h.substringBefore(':')
+        }
         return h.isNotEmpty() && h.split('.').any { it == "info" }
+    }
+
+    private fun infoHostValue(value: Any?): Boolean {
+        val text = value?.toString() ?: return false
+        // Header-style values may be comma separated ("Host": "a.com, b.com").
+        return text.split(',').any { isInfoHost(it.trim()) }
+    }
+
+    private fun collectHosts(value: Any?, out: MutableList<String>) {
+        when (value) {
+            is JSONArray -> for (i in 0 until value.length()) collectHosts(value.opt(i), out)
+            is String -> out.add(value)
+        }
+    }
+
+    /** True when the outbound's endpoint or any stream host/SNI points at `.info`. */
+    fun isInfoOutbound(outbound: JSONObject): Boolean {
+        val hosts = ArrayList<String>()
+        val settings = outbound.optJSONObject("settings")
+        for (key in listOf("vnext", "servers")) {
+            val arr = settings?.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.optString("address")?.let { hosts.add(it) }
+            }
+        }
+        val ss = outbound.optJSONObject("streamSettings")
+        if (ss != null) {
+            for (key in listOf("tlsSettings", "realitySettings")) {
+                ss.optJSONObject(key)?.optString("serverName")?.let { hosts.add(it) }
+            }
+            val ws = ss.optJSONObject("wsSettings")
+            if (ws != null) {
+                ws.optJSONObject("headers")?.opt("Host")?.let { collectHosts(it, hosts) }
+                ws.opt("host")?.let { collectHosts(it, hosts) }
+            }
+            for (key in listOf("httpupgradeSettings", "xhttpSettings")) {
+                ss.optJSONObject(key)?.opt("host")?.let { collectHosts(it, hosts) }
+            }
+            ss.optJSONObject("httpSettings")?.opt("host")?.let { collectHosts(it, hosts) }
+            ss.optJSONObject("grpcSettings")?.optString("authority")?.let { hosts.add(it) }
+            val tcpRequest = ss.optJSONObject("tcpSettings")
+                ?.optJSONObject("header")?.optJSONObject("request")
+            tcpRequest?.optJSONObject("headers")?.opt("Host")?.let { collectHosts(it, hosts) }
+        }
+        return hosts.any { infoHostValue(it) }
     }
 
     fun isInfoLink(link: String): Boolean {
         return try {
-            val host = XrayConfigBuilder.endpointOf(link)?.first ?: return false
-            isInfoHost(host)
+            isInfoOutbound(XrayConfigBuilder.parseOutbound(link))
         } catch (e: Exception) {
             false
         }
@@ -117,7 +169,6 @@ object ServerListOps {
         // ورودی‌های اطلاعاتی (info.* / *.info) قابل انتخاب برای اتصال نیستند.
         val selected = numbered.firstOrNull { it.link == selectedLink && !isInfoLink(it.link) }?.id
             ?: numbered.firstOrNull { !isInfoLink(it.link) }?.id
-            ?: numbered.firstOrNull()?.id
             ?: -1
         return numbered to selected
     }

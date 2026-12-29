@@ -12,6 +12,7 @@ SchnellVPN is a free, open-source VPN client powered by Xray-core. It supports V
 Features:
 • Real connection check — “Connected” only appears after a real request succeeds through the tunnel
 • Mr. Network (🧑‍💻) — the single smart option (on by default): measures every server and joins the fastest; on a drop it automatically fails over to the best replacement and notifies you
+• Clear Internet — when Mr. Network is off: connect only to your chosen server, never switch automatically, and after an internet drop or IP change reconnect only to that same server
 • Multiple independent profiles, each with its own servers
 • Split tunneling — choose apps that bypass the VPN
 • Hotspot sharing via a local proxy (no root)
@@ -35,7 +36,6 @@ SchnellVPN is open source under the MIT License. The Play build updates through 
 • New Speed Test button: measures real ping, selects and recommends the best server, and shows the approximate download speed
 • Lighter and faster: removed continuous background/ring animations that kept the CPU/GPU busy while idle, so the app uses far less battery
 • Security hardening: stored profiles/subscription links are encrypted (DPAPI/authenticated encryption on desktop, Android Keystore AES-GCM on Android)
-• Xray core is verified against a pinned SHA-256 before launch; tampered binaries are refused
 • Updates require a trusted HTTPS GitHub link and a valid SHA-256 checksum
 • Android encryption now uses fast Keystore-wrapped AES-GCM (fixes lag on profile refresh/ping) and HTTP subscription links work again
 • Desktop in-app subscription checkout fixed: billing Worker requests now send the SchnellVPN User-Agent, so plan loading and invoice creation no longer fail with HTTP 403

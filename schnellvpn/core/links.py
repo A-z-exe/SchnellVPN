@@ -553,3 +553,72 @@ def is_local_host(host: str) -> bool:
 def is_local_link(link: str) -> bool:
     endpoint = endpoint_of(link)
     return bool(endpoint and is_local_host(endpoint[0]))
+
+
+def is_info_host(host: str) -> bool:
+    """True for informational account hosts (`info.*` or `*.info`).
+
+    Any DNS label equal to ``info`` marks the host as informational. These
+    entries only display account/quota text and must never be contacted.
+    """
+    name = (host or "").strip().rstrip(".").lower()
+    if not name:
+        return False
+    if name.startswith("[") and "]" in name:
+        name = name[1 : name.index("]")]
+    elif name.count(":") == 1:
+        name = name.split(":", 1)[0]
+    return any(label == "info" for label in name.split("."))
+
+
+def _info_host_value(value: Any) -> bool:
+    text = str(value or "")
+    # Header-style values may be comma separated ("Host": "a.com, b.com").
+    for part in text.split(","):
+        if is_info_host(part.strip()):
+            return True
+    return False
+
+
+def is_info_link(link: str) -> bool:
+    """True when the endpoint host or any stream host/SNI is an `.info` host."""
+    try:
+        outbound = parse_outbound(link)
+    except LinkError:
+        return False
+    hosts: list[Any] = []
+    try:
+        entry = endpoint_entry(outbound) or {}
+        hosts.append(entry.get("address"))
+    except LinkError:
+        pass
+    stream = outbound.get("streamSettings") or {}
+    if not isinstance(stream, dict):
+        return any(_info_host_value(h) for h in hosts if h)
+    for key in ("tlsSettings", "realitySettings"):
+        section = stream.get(key) or {}
+        if isinstance(section, dict):
+            hosts.append(section.get("serverName"))
+    ws = stream.get("wsSettings") or {}
+    if isinstance(ws, dict):
+        headers = ws.get("headers") or {}
+        if isinstance(headers, dict):
+            hosts.append(headers.get("Host"))
+        hosts.append(ws.get("host"))
+    for key in ("httpupgradeSettings", "xhttpSettings"):
+        section = stream.get(key) or {}
+        if isinstance(section, dict):
+            hosts.append(section.get("host"))
+    http = stream.get("httpSettings") or {}
+    if isinstance(http, dict):
+        hosts.extend(http.get("host") or [])
+    grpc = stream.get("grpcSettings") or {}
+    if isinstance(grpc, dict):
+        hosts.append(grpc.get("authority"))
+    tcp = stream.get("tcpSettings") or {}
+    if isinstance(tcp, dict):
+        request = (tcp.get("header") or {}).get("request") or {}
+        headers = request.get("headers") or {}
+        if isinstance(headers, dict):
+            hosts.extend(headers.get("Host") or [])
+    return any(_info_host_value(h) for h in hosts if h)

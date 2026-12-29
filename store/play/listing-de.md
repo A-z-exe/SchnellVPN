@@ -12,6 +12,7 @@ SchnellVPN ist ein kostenloser, quelloffener VPN-Client auf Basis von Xray-core.
 Funktionen:
 • Echte Verbindungsprüfung — „Verbunden“ erscheint erst nach einer erfolgreichen Anfrage durch den Tunnel
 • Mr. Network (🧑‍💻) — die einzige Smart-Option (standardmäßig aktiv): misst alle Server und verbindet den schnellsten; bei einem Abbruch wird automatisch auf den besten Ersatzserver umgeschaltet und gemeldet
+• Klar-Internet — wenn Herr Netzwerk aus ist: verbindet nur mit dem selbst gewählten Server, wechselt nie automatisch und verbindet nach einem Internetabbruch oder IP-Wechsel nur denselben Server erneut
 • Mehrere unabhängige Profile mit eigenen Servern
 • Split Tunneling — Apps wählen, die das VPN umgehen
 • Hotspot-Freigabe über einen lokalen Proxy (ohne Root)
@@ -35,7 +36,6 @@ SchnellVPN ist Open Source unter der MIT-Lizenz. Die Play-Version aktualisiert s
 • Neue Schaltfläche „Geschwindigkeitstest“: misst den echten Ping, wählt und empfiehlt den besten Server und zeigt die ungefähre Download-Geschwindigkeit
 • Leichter und schneller: dauerhafte Hintergrund-/Ring-Animationen entfernt, die CPU/GPU im Leerlauf beschäftigten – deutlich weniger Akkuverbrauch
 • Sicherheitshärtung: gespeicherte Profile/Abo-Links werden verschlüsselt (DPAPI/authentifizierte Verschlüsselung auf dem Desktop, Android-Keystore AES-GCM unter Android)
-• Der Xray-Kern wird vor dem Start gegen einen gepinnten SHA-256-Wert geprüft; manipulierte Dateien werden abgelehnt
 • Updates erfordern einen vertrauenswürdigen HTTPS-GitHub-Link und eine gültige SHA-256-Prüfsumme
 • Android-Verschlüsselung nutzt jetzt schnelles Keystore-umhülltes AES-GCM (behebt Verzögerungen beim Aktualisieren/Pingen) und HTTP-Abo-Links funktionieren wieder
 • In-App-Abo-Kauf auf dem Desktop behoben: Billing-Worker-Anfragen senden jetzt den SchnellVPN-User-Agent, sodass Tarifabruf und Rechnungserstellung nicht mehr mit HTTP 403 fehlschlagen

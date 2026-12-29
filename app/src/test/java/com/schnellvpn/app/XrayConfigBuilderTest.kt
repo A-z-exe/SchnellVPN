@@ -270,6 +270,26 @@ class XrayConfigBuilderTest {
     }
 
     @Test
+    fun infoLinksAreRejectedForTunnelAndDelayProbe() {
+        val links = listOf(
+            "vless://$uuid@info.example.com:443?type=tcp&security=tls#info",
+            "vless://$uuid@example.info:443?type=tcp&security=tls#dotinfo",
+            "vless://$uuid@1.2.3.4:443?type=tcp&security=tls&sni=info.example.com#sniinfo",
+            "vless://$uuid@1.2.3.4:443?type=ws&security=tls&host=tracker.example.info#wsimfo",
+            "vless://$uuid@example.com:443?type=tcp&security=tls#real"
+        )
+        links.take(4).forEach { link ->
+            expectIllegalArgument { XrayConfigBuilder.buildConfig(link) }
+        }
+        val (json, ports) = XrayConfigBuilder.buildDelayProbeConfig(links, 23000)
+        assertEquals(listOf(null, null, null, null, 23000), ports)
+        val outbounds = JSONObject(json).getJSONArray("outbounds")
+        // Only the real outbound plus freedom + blackhole.
+        assertEquals(3, outbounds.length())
+        assertEquals("delay_out_4", outbounds.getJSONObject(0).getString("tag"))
+    }
+
+    @Test
     fun endpointOfReturnsHostAndPort() {
         assertEquals(
             "example.com" to 8443,

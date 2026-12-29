@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config import HTTP_PORT, SOCKS_PORT, build_config
-from .links import LinkError, endpoint_of
+from .links import LinkError, endpoint_of, is_info_link
 from .netprobe import (
     WARMUP_MS,
     free_port,
@@ -84,6 +84,8 @@ class TunnelClient:
     ) -> int:
         if self.runner.running:
             self.disconnect()
+        if is_info_link(link):
+            raise TunnelError("invalid_url", "Informational .info servers cannot be used")
         if not internet_available():
             raise TunnelError("no_internet")
 

@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,7 +76,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -164,6 +167,7 @@ class MainActivity : ComponentActivity() {
     private var speedTesting by mutableStateOf(false)
     private var speedResult by mutableStateOf<String?>(null)
     private var mrNetwork by mutableStateOf(true)
+    private var clearInternet by mutableStateOf(false)
     private var tuningProtocol by mutableStateOf(false)
     private var showHotspotInfo by mutableStateOf(false)
     private var hotspotIps by mutableStateOf<List<String>>(emptyList())
@@ -266,10 +270,17 @@ class MainActivity : ComponentActivity() {
             selectedServerId = active.selectedServerId
                 .takeIf { id -> active.servers.any { it.id == id && !ServerListOps.isInfoLink(it.link) } }
                 ?: active.servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.id
-                ?: active.servers.firstOrNull()?.id ?: -1
+                ?: -1
             subLink = active.subscriptionUrls.firstOrNull() ?: ""
         }
         if (profiles.isNotEmpty()) loggedIn = true
+        // Debug-only test hook: launch with --ez debug_connect true to connect the saved selection.
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("debug_connect", false) == true) {
+            val link = servers.find { it.id == selectedServerId }?.link
+            if (!link.isNullOrEmpty() && VpnService.prepare(this) == null) {
+                startVpnService(link)
+            }
+        }
         glass = ProfileManager.loadGlass(this)
         autoConnect = ProfileManager.loadAutoConnect(this)
         disconnectOnLock = ProfileManager.loadDisconnectOnLock(this)
@@ -280,14 +291,17 @@ class MainActivity : ComponentActivity() {
         Localization.language.value = language
         smartProtocol = ProfileManager.loadSmartProtocol(this)
         speedOptimize = ProfileManager.loadSpeedOptimize(this)
-        mrNetwork = ProfileManager.loadMrNetwork(this)
+        clearInternet = ProfileManager.loadClearInternet(this)
+        mrNetwork = ProfileManager.loadMrNetwork(this) && !clearInternet
 
         setContent {
             val colors = if (isDark) DarkColors else LightColors
             val scope = rememberCoroutineScope()
+            val lifecycleOwner = LocalLifecycleOwner.current
 
             // sync وضعیت اتصال با سرویس — منبع حقیقت: VpnStatus (نه متغیر محلی UI)
             LaunchedEffect(Unit) {
+                lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     val svc = VpnStatus.isConnected.value
                     val svcConnecting = VpnStatus.isConnecting.value
@@ -307,7 +321,9 @@ class MainActivity : ComponentActivity() {
                     // همگام‌سازی انتخاب سرور با سوئیچ خودکار + پینگ واقعی تونل
                     if (connected) {
                         VpnStatus.currentServerLink.value?.let { link ->
-                            val idx = servers.indexOfFirst { it.link == link }
+                            val idx = servers.indexOfFirst {
+                                it.link == link && !ServerListOps.isInfoLink(it.link)
+                            }
                             if (idx >= 0 && servers[idx].id != selectedServerId) {
                                 selectedServerId = servers[idx].id
                                 syncActiveProfile()
@@ -324,6 +340,7 @@ class MainActivity : ComponentActivity() {
                     }
                     delay(500)
                 }
+                }
             }
 
             // تایمر مدت اتصال، فقط وقتی واقعاً متصلیم
@@ -331,9 +348,11 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(connected) {
                 if (connected) {
                     durationSec = 0
-                    while (connected) {
-                        delay(1000)
-                        durationSec++
+                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        while (connected) {
+                            delay(1000)
+                            durationSec++
+                        }
                     }
                 }
             }
@@ -415,6 +434,7 @@ class MainActivity : ComponentActivity() {
                                             glass = glass,
                                             isDark = isDark,
                                             mrNetwork = mrNetwork,
+                                            clearInternet = clearInternet,
                                             profiles = profiles,
                                             activeProfileId = activeProfileId,
                                             onSwitchProfile = { switchProfile(it) },
@@ -562,6 +582,25 @@ class MainActivity : ComponentActivity() {
                                             onToggleMrNetwork = {
                                                 mrNetwork = !mrNetwork
                                                 ProfileManager.saveMrNetwork(this@MainActivity, mrNetwork)
+                                                if (mrNetwork && clearInternet) {
+                                                    clearInternet = false
+                                                    ProfileManager.saveClearInternet(this@MainActivity, false)
+                                                    showToast(scope, "آقای شبکه فعال شد — کلیر اینترنت خاموش شد")
+                                                }
+                                            },
+                                            clearInternet = clearInternet,
+                                            onToggleClearInternet = {
+                                                clearInternet = !clearInternet
+                                                ProfileManager.saveClearInternet(this@MainActivity, clearInternet)
+                                                if (clearInternet) {
+                                                    if (mrNetwork) {
+                                                        mrNetwork = false
+                                                        ProfileManager.saveMrNetwork(this@MainActivity, false)
+                                                    }
+                                                    showToast(scope, "کلیر اینترنت روشن شد — فقط به سرور انتخابی وصل می‌شود")
+                                                } else {
+                                                    showToast(scope, "کلیر اینترنت خاموش شد")
+                                                }
                                             },
                                             tuningProtocol = tuningProtocol,
                                             onRunProtocolTune = { runProtocolTune(scope) },
@@ -625,7 +664,7 @@ class MainActivity : ComponentActivity() {
                                     isDark = isDark,
                                     serverName = servers.find { it.id == selectedServerId }?.name
                                         ?: active?.selectedServer?.name
-                                        ?: servers.firstOrNull()?.name,
+                                        ?: servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.name,
                                     connected = connected,
                                     connecting = connecting,
                                     onPing = { pingSelected(scope) },
@@ -857,6 +896,20 @@ class MainActivity : ComponentActivity() {
                 if (value !is Boolean) return "ignored"
                 mrNetwork = value
                 ProfileManager.saveMrNetwork(this, value)
+                if (value && clearInternet) {
+                    clearInternet = false
+                    ProfileManager.saveClearInternet(this, false)
+                }
+                "done"
+            }
+            "clear_internet" -> {
+                if (value !is Boolean) return "ignored"
+                clearInternet = value
+                ProfileManager.saveClearInternet(this, value)
+                if (value && mrNetwork) {
+                    mrNetwork = false
+                    ProfileManager.saveMrNetwork(this, false)
+                }
                 "done"
             }
             "smart_protocol" -> {
@@ -914,7 +967,9 @@ class MainActivity : ComponentActivity() {
     /** متن قابل اشتراک‌گذاری یک پروفایل: لینک اشتراک، یا لینک سرور انتخاب‌شده. */
     private fun shareTextFor(profile: ServerProfile): String {
         if (profile.subscriptionUrls.isNotEmpty()) return profile.subscriptionUrls.joinToString("\n")
-        val s = profile.servers.find { it.id == profile.selectedServerId } ?: profile.servers.firstOrNull()
+        val s = profile.servers.find {
+            it.id == profile.selectedServerId && !ServerListOps.isInfoLink(it.link)
+        } ?: profile.servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }
         return s?.link ?: ""
     }
 
@@ -959,8 +1014,8 @@ class MainActivity : ComponentActivity() {
         activeProfileId = id
         servers.clear(); servers.addAll(p.servers)
         selectedServerId = p.selectedServerId
-            .takeIf { sid -> p.servers.any { it.id == sid } }
-            ?: p.servers.firstOrNull()?.id ?: -1
+            .takeIf { sid -> p.servers.any { it.id == sid && !ServerListOps.isInfoLink(it.link) } }
+            ?: p.servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.id ?: -1
         persistProfiles()
     }
 
@@ -986,7 +1041,7 @@ class MainActivity : ComponentActivity() {
         if (remaining.size == p.servers.size) return
         val newSelected =
             if (p.selectedServerId == serverId) {
-                (remaining.firstOrNull { !ServerListOps.isInfoLink(it.link) } ?: remaining.firstOrNull())?.id ?: -1
+                remaining.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.id ?: -1
             } else p.selectedServerId
         replaceProfile(p.copy(servers = remaining, selectedServerId = newSelected))
         if (activeProfileId == profileId) {
@@ -1032,7 +1087,7 @@ class MainActivity : ComponentActivity() {
                     val added = merged.size - before
                     servers.clear(); servers.addAll(merged)
                     if (servers.none { it.id == selectedServerId } && servers.isNotEmpty()) {
-                        selectedServerId = (servers.firstOrNull { !ServerListOps.isInfoLink(it.link) } ?: servers.first()).id
+                        selectedServerId = servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.id ?: -1
                     }
                     syncActiveProfile()
                     loggedIn = true
@@ -1211,8 +1266,7 @@ class MainActivity : ComponentActivity() {
         servers.addAll(merged)
         // اولین سرور جدید (غیر از ورودی اطلاعاتی) را انتخاب کن تا بشه فوراً وصل شد
         selectedServerId = (merged.drop(before).firstOrNull { !ServerListOps.isInfoLink(it.link) }
-            ?: merged.firstOrNull { !ServerListOps.isInfoLink(it.link) }
-            ?: merged[before]).id
+            ?: merged.firstOrNull { !ServerListOps.isInfoLink(it.link) })?.id ?: -1
         loggedIn = true
         ensureProfile()
         syncActiveProfile()
@@ -1226,7 +1280,7 @@ class MainActivity : ComponentActivity() {
         if (tuningProtocol) return
         val link = servers.find { it.id == selectedServerId }?.link
             ?: activeProfile()?.selectedServer?.link
-            ?: servers.firstOrNull()?.link
+            ?: servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.link
         if (link == null) {
             showToast(scope, "اول یک سرور انتخاب کن")
             return
@@ -1495,6 +1549,24 @@ class MainActivity : ComponentActivity() {
             showToast(scope, "اینترنت گوشی وصل نیست — اول وای‌فای یا دیتا را روشن کن")
             return
         }
+        if (clearInternet) {
+            // «کلیر اینترنت»: هرگز سرور را عوض نکن؛ فقط همان سرور انتخابی.
+            val selectedLink = servers.find { it.id == selectedServerId }?.link
+                ?.takeUnless { ServerListOps.isInfoLink(it) }
+                ?: activeProfile()?.selectedServer?.link?.takeUnless { ServerListOps.isInfoLink(it) }
+                ?: servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.link
+            if (selectedLink == null) {
+                showToast(scope, "سرور قابل اتصالی موجود نیست")
+                return
+            }
+            if (VpnStatus.isConnected.value && VpnStatus.currentServerLink.value == selectedLink) {
+                showToast(scope, "کلیر اینترنت: همین سرور متصل است")
+                return
+            }
+            showToast(scope, "کلیر اینترنت: اتصال فقط به سرور انتخابی")
+            connectAfterDisconnect(scope, selectedLink)
+            return
+        }
         scope.launch {
             val wasConnected = connected || VpnStatus.isConnected.value
             if (!wasConnected) {
@@ -1728,6 +1800,7 @@ fun HomeScreen(
     glass: Boolean,
     isDark: Boolean,
     mrNetwork: Boolean,
+    clearInternet: Boolean = false,
     profiles: List<ServerProfile>,
     activeProfileId: Int,
     onSwitchProfile: (Int) -> Unit,
@@ -1814,6 +1887,13 @@ fun HomeScreen(
                             else -> "آماده"
                         },
                         color = colors.textDim, fontSize = 12.sp
+                    )
+                }
+                if (clearInternet) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "کلیر اینترنت",
+                        color = colors.accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -2602,6 +2682,8 @@ fun SettingsScreen(
     onSpeedTest: () -> Unit,
     mrNetwork: Boolean,
     onToggleMrNetwork: () -> Unit,
+    clearInternet: Boolean,
+    onToggleClearInternet: () -> Unit,
     tuningProtocol: Boolean,
     onRunProtocolTune: () -> Unit,
     onProbeUdpTunnel: () -> Unit,
@@ -2680,6 +2762,14 @@ fun SettingsScreen(
                     "بهترین سرور را انتخاب و وصل می‌کند؛ در صورت قطعی خودکار سرور جایگزین می‌شود و با اعلان خبرت می‌کند",
                     mrNetwork,
                     onToggleMrNetwork
+                )
+                SettingsDivider(colors)
+                SettingRow(
+                    colors,
+                    "کلیر اینترنت",
+                    "فقط به سرور انتخابی وصل می‌شود و بعد از قطعی اینترنت یا تغییر IP همان سرور را برمی‌گرداند (مناسب تریدرها)",
+                    clearInternet,
+                    onToggleClearInternet
                 )
                 SettingsDivider(colors)
                 SettingRow(

@@ -90,8 +90,10 @@ object ProfileStore {
         if (profiles.isEmpty()) return null
         val activeId = loadActiveId(context)
         val p = profiles.find { it.id == activeId } ?: profiles.first()
-        return p.servers.find { it.id == p.selectedServerId }?.link
-            ?: p.servers.firstOrNull()?.link
+        return p.servers.find {
+            it.id == p.selectedServerId && !ServerListOps.isInfoLink(it.link)
+        }?.link
+            ?: p.servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.link
     }
 
     fun clear(context: Context) {

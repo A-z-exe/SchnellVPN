@@ -42,10 +42,16 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         private const val STATS_INTERVAL_MS = 2_000L
         /** Screen off: nobody reads the speed chart, so poll rarely to spare the radio. */
         private const val STATS_INTERVAL_SCREEN_OFF_MS = 15_000L
-        private const val HEALTH_INTERVAL_MS = 30_000L
-        private const val HEALTH_INTERVAL_SCREEN_OFF_MS = 90_000L
+        /** Probe often enough to drop a dead tunnel in ~16s instead of ~2 minutes. */
+        private const val HEALTH_INTERVAL_MS = 8_000L
+        private const val HEALTH_INTERVAL_SCREEN_OFF_MS = 20_000L
+        /** Consecutive failed probes before recovery starts (connect was already verified). */
+        private const val HEALTH_FAILURE_THRESHOLD = 2
+        private const val CLEAR_RETRY_DELAY_MS = 3_000L
         private const val NOTIF_REFRESH_MIN_MS = 5_000L
         private const val HOTSPOT_HTTP_PORT = 10809
+        /** Debug-only: simulate a dead tunnel via adb broadcast (never registered in release). */
+        private const val DEBUG_TUNNEL_ACTION = "com.schnellvpn.app.DEBUG_TUNNEL"
     }
 
     private var tunPfd: ParcelFileDescriptor? = null
@@ -54,6 +60,10 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     private var statsJob: Job? = null
     private var healthJob: Job? = null
     private var connectJob: Job? = null
+    /** «کلیر اینترنت»: waits for internet to return, then reconnects the exact same server. */
+    private var clearWaitJob: Job? = null
+    /** «کلیر اینترنت»: retries a failed connect to the exact same server. */
+    private var clearRetryJob: Job? = null
     private var currentLink: String? = null
     /** سرورهایی که در همین جلسه امتحان شده‌اند تا سوئیچ خودکار بین دو سرور مرده بک‌اند‌فورث نشود. */
     private val failoverTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -85,6 +95,25 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         }
     }
 
+    /** Debug-only: simulate a dead tunnel/SOCKS path. Never registered in release. */
+    private val debugTunnelReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!BuildConfig.DEBUG) return
+            when (intent?.getStringExtra("op")) {
+                "kill_hev" -> {
+                    try { HevBridge.stopService() } catch (e: Exception) { Log.w(TAG, "debug kill hev: ${e.message}") }
+                    Log.w(TAG, "DEBUG_TUNNEL killed hev; xray=${coreController != null}")
+                }
+                "kill_core" -> {
+                    try { coreController?.stopLoop() } catch (e: Exception) { Log.w(TAG, "debug kill core: ${e.message}") }
+                    coreController = null
+                    Log.w(TAG, "DEBUG_TUNNEL killed core")
+                }
+                "status" -> Log.w(TAG, "DEBUG_TUNNEL connected=${isConnected.get()} running=${HevBridge.isRunning()} hev=${HevBridge.getStats()?.toList()}")
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
@@ -97,6 +126,16 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
             )
         } catch (e: Exception) {
             Log.w(TAG, "screen receiver register failed: ${e.message}")
+        }
+        if (BuildConfig.DEBUG) {
+            try {
+                ContextCompat.registerReceiver(
+                    this, debugTunnelReceiver, IntentFilter(DEBUG_TUNNEL_ACTION),
+                    ContextCompat.RECEIVER_EXPORTED
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "debug receiver register failed: ${e.message}")
+            }
         }
     }
 
@@ -114,6 +153,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else if (!link.isNullOrEmpty()) {
+                    cancelClearJobs()
                     failoverTried.clear()
                     lastFailoverServer = null
                     startVpn(link)
@@ -133,6 +173,9 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     override fun onDestroy() {
         connectJob?.cancel()
         try { unregisterReceiver(screenOffReceiver) } catch (e: Exception) { /* already gone */ }
+        if (BuildConfig.DEBUG) {
+            try { unregisterReceiver(debugTunnelReceiver) } catch (e: Exception) { /* already gone */ }
+        }
         // Best-effort synchronous release in case the system destroys us mid-connection.
         releaseResources()
         serviceScope.cancel()
@@ -247,6 +290,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 withContext(Dispatchers.Main) { updateNotification("🟢 متصل شدید", true) }
                 Log.d(TAG, "========== VPN CONNECTED ==========")
 
+                cancelClearJobs()
                 startStatsCollection()
                 startHealthChecks()
 
@@ -255,13 +299,127 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 cleanupResources()
             } catch (e: Exception) {
                 Log.e(TAG, "VPN error: ${e.message}", e)
-                VpnStatus.setConnecting(false)
-                VpnStatus.setLastError(e.message ?: "Unknown error")
-                cleanupResources()
+                val clear = ProfileManager.loadClearInternet(this@SchnellVpnService)
+                val mr = ProfileManager.loadMrNetwork(this@SchnellVpnService) && !clear
+                if (!disconnectRequested.get() && (clear || mr)) {
+                    val failedLink = link
+                    val next = if (mr) advanceToNextFailover(failedLink) else null
+                    releaseResources()
+                    isConnected.set(false)
+                    VpnStatus.setConnected(false)
+                    VpnStatus.setDataFlowing(false)
+                    VpnStatus.setTunnelLatency(0)
+                    when {
+                        clear -> {
+                            // «کلیر اینترنت»: never switch; wait for internet and retry the same server.
+                            VpnStatus.setConnecting(false)
+                            VpnStatus.setCurrentServerLink(failedLink)
+                            currentLink = failedLink
+                            Log.w(TAG, "Clear-internet connect failed; retrying same server")
+                            updateNotification("🔁 کلیر اینترنت: تلاش مجدد برای همان سرور…", true)
+                            scheduleClearRetry(failedLink)
+                        }
+                        next != null -> {
+                            VpnStatus.setConnecting(true)
+                            VpnStatus.setCurrentServerLink(next.link)
+                            currentLink = next.link
+                            updateNotification("⏳ سوئیچ به ${next.name}…", true)
+                            mrNotice("سرور قبلی جواب نداد؛ سرور جایگزین (${next.name}) را انتخاب کردم")
+                            serviceScope.launch {
+                                delay(250)
+                                startVpn(next.link)
+                            }
+                        }
+                        else -> {
+                            VpnStatus.setConnecting(false)
+                            VpnStatus.setLastError("هیچ سرور دیگری جواب نداد — اتصال قطع شد")
+                            cleanupResources()
+                        }
+                    }
+                } else {
+                    VpnStatus.setConnecting(false)
+                    VpnStatus.setLastError(e.message ?: "Unknown error")
+                    cleanupResources()
+                }
             } finally {
                 isConnecting.set(false)
                 if (disconnectRequested.get() && isConnected.get()) cleanupResources()
             }
+        }
+    }
+
+    private fun cancelClearJobs() {
+        try { clearWaitJob?.cancel() } catch (_: Exception) { }
+        clearWaitJob = null
+        try { clearRetryJob?.cancel() } catch (_: Exception) { }
+        clearRetryJob = null
+    }
+
+    /** Wait (cheap polling) until internet is back, then reconnect the same server. */
+    private fun scheduleClearRetry(link: String) {
+        if (disconnectRequested.get() || !ProfileManager.loadClearInternet(this)) return
+        clearRetryJob?.cancel()
+        clearRetryJob = serviceScope.launch {
+            // The failed connect job is still unwinding (isConnecting is cleared in its
+            // finally block), so give it a moment before retrying the same link.
+            delay(CLEAR_RETRY_DELAY_MS)
+            while (isActive && !disconnectRequested.get() &&
+                ProfileManager.loadClearInternet(this@SchnellVpnService)
+            ) {
+                if (isConnected.get() || isConnecting.get()) return@launch
+                if (NetworkUtils.hasInternet(this@SchnellVpnService)) {
+                    Log.w(TAG, "Clear-internet retrying $link")
+                    startVpn(link)
+                    return@launch
+                }
+                delay(CLEAR_RETRY_DELAY_MS)
+            }
+            if (!isConnected.get() && !isConnecting.get() && !disconnectRequested.get()) {
+                cleanupResources()
+            }
+        }
+    }
+
+    /** Clear-internet: tunnel died while phone is offline — wait for network, then same server. */
+    private fun scheduleClearWait(link: String) {
+        if (disconnectRequested.get() || !ProfileManager.loadClearInternet(this)) return
+        clearWaitJob?.cancel()
+        clearWaitJob = serviceScope.launch {
+            while (isActive && !disconnectRequested.get() &&
+                ProfileManager.loadClearInternet(this@SchnellVpnService)
+            ) {
+                if (isConnected.get() || isConnecting.get()) return@launch
+                if (NetworkUtils.hasInternet(this@SchnellVpnService)) {
+                    Log.w(TAG, "Clear-internet network back; reconnecting $link")
+                    startVpn(link)
+                    return@launch
+                }
+                delay(2_000L)
+            }
+            if (!isConnected.get() && !isConnecting.get() && !disconnectRequested.get()) {
+                cleanupResources()
+            }
+        }
+    }
+
+    /** Tear down the dead tunnel and reconnect exactly [link] (clear-internet lock). */
+    private fun reconnectSameLink(link: String, notice: String) {
+        releaseResources()
+        isConnected.set(false)
+        isConnecting.set(false)
+        VpnStatus.setConnected(false)
+        VpnStatus.setDataFlowing(false)
+        VpnStatus.setTunnelLatency(0)
+        VpnStatus.setConnecting(true)
+        VpnStatus.setCurrentServerLink(link)
+        currentLink = link
+        failoverTried.clear()
+        failoverTried.add(link)
+        Log.w(TAG, "Clear-internet reconnecting same link")
+        updateNotification(notice, true)
+        serviceScope.launch {
+            delay(200)
+            startVpn(link)
         }
     }
 
@@ -334,17 +492,27 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         for (attempt in 0 until 2) {
             delay(if (attempt == 0) 300L else 400L)
             if (disconnectRequested.get()) break
-            tunnelMs = TunnelProbe.probeWithLatency(
+            // Xray's SOCKS listener can answer even when hev/TUN is dead; require the
+            // TUN relay itself to be alive as well before declaring data flowing.
+            if (!HevBridge.isRunning()) {
+                Log.w(TAG, "Tunnel probe skipped: hev not running (attempt $attempt)")
+                continue
+            }
+            val ms = TunnelProbe.probeWithLatency(
                 SOCKS_PORT,
                 if (attempt == 0) 12000 else 4000
             )
-            if (tunnelMs != null) break
+            if (ms != null && HevBridge.isRunning()) {
+                tunnelMs = ms
+                break
+            }
         }
         return tunnelMs
     }
 
     private fun stopVpn() {
         disconnectRequested.set(true)
+        cancelClearJobs()
         // حتی اگر اتصال در جریان باشد، فوراً متوقفش کن تا کاربر روی «قطع» گیر نکند.
         connectJob?.cancel()
         isConnecting.set(false)
@@ -354,6 +522,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     /** Blocking, idempotent release of native resources (safe from any thread). */
     @Synchronized
     private fun releaseResources() {
+        cancelClearJobs()
         statsJob?.cancel(); statsJob = null
         healthJob?.cancel(); healthJob = null
         try { HevBridge.stopService() } catch (e: Exception) { Log.w(TAG, "hev stop: ${e.message}") }
@@ -384,65 +553,122 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     }
 
     /**
-     * هر ۲۰ ثانیه یک‌بار واقعاً از داخل تونل درخواست می‌فرستد.
-     * اگر دو بار پشت‌سرهم داده رد نشود، اتصال قطع می‌شود تا کاربر فریب «متصل» را نخورد.
+     * Periodically validates the tunnel. Xray's SOCKS probe alone is not enough:
+     * it goes straight to 127.0.0.1 and bypasses hev/TUN, so a dead TUN relay used
+     * to keep the UI on «متصل» forever. We also require hev-socks5-tunnel to be
+     * running with sane counters, and recover after 2 consecutive failures.
      */
     private fun startHealthChecks() {
         healthJob = serviceScope.launch {
             var failures = 0
+            var lastHevTotal = -1L
             while (isActive && isConnected.get()) {
                 delay(if (screenInteractive()) HEALTH_INTERVAL_MS else HEALTH_INTERVAL_SCREEN_OFF_MS)
                 if (!isConnected.get()) break
-                val ms = TunnelProbe.probeWithLatency(SOCKS_PORT)
+                val hevStats = HevBridge.getStats()
+                val hevRunning = HevBridge.isRunning()
+                val hevTotal = hevStats?.let {
+                    (it.getOrNull(1) ?: 0L) + (it.getOrNull(3) ?: 0L)
+                } ?: -1L
+                // Counters going backwards means hev silently died/restarted.
+                val hevReset = lastHevTotal > 4096 && hevTotal in 0 until lastHevTotal - 4096
+                if (hevTotal >= 0) lastHevTotal = hevTotal
+                val hevOk = hevRunning && hevStats != null && !hevReset
+                val ms = if (hevOk) TunnelProbe.probeWithLatency(SOCKS_PORT) else null
                 if (ms != null) {
                     failures = 0
                     VpnStatus.setDataFlowing(true)
                     VpnStatus.setTunnelLatency(ms.toInt())
                     val rec = lastFailoverServer
-                    if (rec != null && ProfileManager.loadMrNetwork(this@SchnellVpnService)) {
+                    if (rec != null && !ProfileManager.loadClearInternet(this@SchnellVpnService)) {
                         mrNotice("اتصال برقرار شد؛ سرور $rec")
                     }
                     lastFailoverServer = null
                 } else {
                     failures++
                     VpnStatus.setDataFlowing(false)
-                    if (failures >= 4) {
-                        // آقای شبکه = اتصال هوشمند + دستیار خودکار (کلید قدیمی smart_connect هم می‌خواند)
-                        val mr = ProfileManager.loadMrNetwork(this@SchnellVpnService)
-                        if (mr && tryFailover()) break
-                        if (mr) {
-                            mrNotice("همه سرورها در دسترس نبودند؛ اتصال را دستی برقرار کن")
-                            VpnStatus.setLastError("هیچ سرور دیگری جواب نداد — اتصال قطع شد")
-                        } else {
-                            VpnStatus.setLastError("داده‌ای از تونل رد نمی‌شود — اتصال قطع شد")
+                    if (failures >= HEALTH_FAILURE_THRESHOLD) {
+                        val clear = ProfileManager.loadClearInternet(this@SchnellVpnService)
+                        val mr = ProfileManager.loadMrNetwork(this@SchnellVpnService) && !clear
+                        val hasNet = NetworkUtils.hasInternet(this@SchnellVpnService)
+                        val action = ConnectionPolicy.onHealthFailure(mr, clear, hasNet)
+                        val link = currentLink
+                        Log.w(
+                            TAG,
+                            "Tunnel unhealthy x$failures (hevRunning=$hevRunning hevReset=$hevReset " +
+                                "clear=$clear mr=$mr hasNet=$hasNet) → $action"
+                        )
+                        when (action) {
+                            RecoveryAction.FAILOVER -> {
+                                if (tryFailover()) break
+                                mrNotice("همه سرورها در دسترس نبودند؛ اتصال را دستی برقرار کن")
+                                VpnStatus.setLastError("هیچ سرور دیگری جواب نداد — اتصال قطع شد")
+                                cleanupResources()
+                                break
+                            }
+                            RecoveryAction.RECONNECT_SAME -> {
+                                if (link != null) {
+                                    mrNotice("اتصال افتاد؛ دوباره به همان سرور وصل می‌شوم")
+                                    reconnectSameLink(link, "🔁 کلیر اینترنت: اتصال مجدد به همان سرور…")
+                                } else {
+                                    cleanupResources()
+                                }
+                                break
+                            }
+                            RecoveryAction.WAIT_FOR_NETWORK -> {
+                                if (link != null) {
+                                    releaseResources()
+                                    isConnected.set(false)
+                                    isConnecting.set(false)
+                                    VpnStatus.setConnected(false)
+                                    VpnStatus.setConnecting(false)
+                                    VpnStatus.setDataFlowing(false)
+                                    VpnStatus.setTunnelLatency(0)
+                                    VpnStatus.setCurrentServerLink(link)
+                                    currentLink = link
+                                    updateNotification("📴 اینترنت قطع شد — منتظر بازگشت اینترنت…", true)
+                                    scheduleClearWait(link)
+                                } else {
+                                    cleanupResources()
+                                }
+                                break
+                            }
+                            RecoveryAction.STOP -> {
+                                VpnStatus.setLastError("داده‌ای از تونل رد نمی‌شود — اتصال قطع شد")
+                                cleanupResources()
+                                break
+                            }
                         }
-                        cleanupResources()
-                        break
                     }
                 }
             }
         }
     }
 
-    /**
-     * در حالت «آقای شبکه» (دستیار هوشمند؛ شامل رفتار قدیمی «اتصال هوشمند»)، وقتی سرور فعلی
-     * جواب نمی‌دهد به سرور بعدی (کم‌ترین پینگ) سوئیچ می‌کند. انتخاب پروفایل در ProfileStore
-     * ذخیره می‌شود تا UI هم همگام شود.
-     */
-    private fun tryFailover(): Boolean {
-        val oldLink = currentLink ?: return false
+    /** Pick the next untried server, persist it as selected, and mark it tried. */
+    private fun advanceToNextFailover(oldLink: String): VpnServer? {
         val profiles = ProfileStore.load(this)
         val activeId = ProfileStore.loadActiveId(this)
-        val profile = profiles.find { it.id == activeId } ?: return false
-        val next = ServerListOps.nextFailover(profile.servers, oldLink, failoverTried) ?: return false
-
-        Log.d(TAG, "Failover → ${next.name}")
+        val profile = profiles.find { it.id == activeId } ?: return null
+        val next = ServerListOps.nextFailover(profile.servers, oldLink, failoverTried) ?: return null
         failoverTried.add(oldLink)
         failoverTried.add(next.link)
         ProfileStore.save(
             this,
             profiles.map { if (it.id == activeId) it.copy(selectedServerId = next.id) else it }
         )
+        lastFailoverServer = next.name
+        return next
+    }
+
+    /**
+     * «آقای شبکه»: وقتی سرور فعلی جواب نمی‌دهد به سرور بعدی (کم‌ترین پینگ) سوئیچ می‌کند.
+     * انتخاب پروفایل در ProfileStore ذخیره می‌شود تا UI هم همگام شود.
+     */
+    private fun tryFailover(): Boolean {
+        val oldLink = currentLink ?: return false
+        val next = advanceToNextFailover(oldLink) ?: return false
+        Log.d(TAG, "Failover → ${next.name}")
 
         releaseResources()
         isConnected.set(false)
@@ -457,7 +683,10 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         if (ProfileManager.loadMrNetwork(this)) {
             mrNotice("اتصال افتاد؛ سرور جایگزین (${next.name}) را برایت انتخاب کردم")
         }
-        startVpn(next.link)
+        serviceScope.launch {
+            delay(200)
+            startVpn(next.link)
+        }
         return true
     }
 

@@ -157,7 +157,8 @@ class Store:
             server.id = index
             server.source = url
         profile.servers = ordered
-        profile.selected_server_id = ordered[0].id if ordered else 0
+        first_real = next((s for s in ordered if not s.is_info), None)
+        profile.selected_server_id = first_real.id if first_real else 0
         self.current_profile_id = profile.id
         self.save()
         return profile
@@ -185,11 +186,13 @@ class Store:
                 s for s in profile.servers if s.source not in removed_urls
             ]
             if profile.selected_server_id and not any(
-                s.id == profile.selected_server_id for s in profile.servers
+                s.id == profile.selected_server_id and not s.is_info
+                for s in profile.servers
             ):
-                profile.selected_server_id = (
-                    profile.servers[0].id if profile.servers else 0
+                first_real = next(
+                    (s for s in profile.servers if not s.is_info), None
                 )
+                profile.selected_server_id = first_real.id if first_real else 0
         self.save()
 
     def delete_profile(self, profile_id: int) -> None:
@@ -233,7 +236,10 @@ class Store:
             if url and url not in profile.subscription_urls:
                 profile.subscription_urls.append(url)
         if profile.selected_server_id == 0 and profile.servers:
-            profile.selected_server_id = profile.servers[0].id
+            first_real = next(
+                (s for s in profile.servers if not s.is_info), None
+            )
+            profile.selected_server_id = first_real.id if first_real else 0
         self.save()
         return len(servers)
 
@@ -241,10 +247,15 @@ class Store:
         profile = self.profile
         profile.servers = [s for s in profile.servers if s.id != server_id]
         if profile.selected_server_id == server_id:
-            profile.selected_server_id = profile.servers[0].id if profile.servers else 0
+            first_real = next((s for s in profile.servers if not s.is_info), None)
+            profile.selected_server_id = first_real.id if first_real else 0
         self.save()
 
     def select_server(self, server_id: int) -> None:
+        server = next((s for s in self.profile.servers if s.id == server_id), None)
+        if server is not None and server.is_info:
+            # Informational `.info` rows can never be selected for connection.
+            return
         self.profile.selected_server_id = server_id
         self.save()
 

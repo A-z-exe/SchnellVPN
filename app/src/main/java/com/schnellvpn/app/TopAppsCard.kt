@@ -30,6 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +50,7 @@ private const val REFRESH_MS = 4000L
 @Composable
 fun TopAppsCard(colors: AppColors, glass: Boolean, isDark: Boolean) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(AppUsageProvider.hasPermission(context)) }
     var items by remember { mutableStateOf<List<AppUsageItem>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
@@ -58,6 +62,7 @@ fun TopAppsCard(colors: AppColors, glass: Boolean, isDark: Boolean) {
         var previous: Map<Int, Long>? = null
         var previousAt = 0L
 
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         while (true) {
             val ok = AppUsageProvider.hasPermission(context)
             granted = ok
@@ -83,6 +88,7 @@ fun TopAppsCard(colors: AppColors, glass: Boolean, isDark: Boolean) {
                 loaded = true
             }
             delay(REFRESH_MS)
+        }
         }
     }
 

@@ -51,21 +51,25 @@ class ServerListOpsTest {
         assertFalse(ServerListOps.isInfoPinned("fast"))
     }
 
-    /** `.info` is display-only: both selection paths pick purely by lowest ping. */
+    /** `.info` is display-only: selection paths exclude it even if it has the lowest ping. */
     @Test
     fun infoServersAreNotPickedByLowestPingSelection() {
         val info = "vless://11111111-2222-3333-4444-555555555555@info.example.com:443?type=tcp&security=tls#info-srv"
         val fast = "vless://11111111-2222-3333-4444-555555555555@fast.example.com:443?type=tcp&security=tls#fast"
-        val servers = listOf(srv(1, info, 900), srv(2, fast, 30))
+        val servers = listOf(srv(1, info, 1), srv(2, fast, 30))
 
-        // smart-connect path: minByOrNull { pingMs } (MainActivity.smartConnectAndConnect)
-        val best = servers.filter { it.pingMs != null && !ServerListOps.isLocalLink(it.link) }
+        // smart-connect path: minByOrNull { pingMs } over non-info links
+        val best = servers
+            .filter {
+                it.pingMs != null && !ServerListOps.isLocalLink(it.link) &&
+                    !ServerListOps.isInfoLink(it.link)
+            }
             .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
         assertEquals(fast, best?.link)
         assertEquals(30, best?.pingMs)
 
-        // failover path: sortedBy { pingMs ?: MAX } firstOrNull (SchnellVpnService.tryFailover)
-        val next = servers.sortedBy { it.pingMs ?: Int.MAX_VALUE }.firstOrNull()
+        // failover path excludes info links
+        val next = ServerListOps.nextFailover(servers, "other", emptySet())
         assertEquals(fast, next?.link)
         assertEquals(30, next?.pingMs)
     }
@@ -165,9 +169,16 @@ class ServerListOpsTest {
         assertTrue(ServerListOps.isInfoLink(infoLink))
         assertTrue(ServerListOps.isInfoLink(dotInfoLink))
         assertTrue(ServerListOps.isInfoHost("INFO.Example.COM."))
+        assertTrue(ServerListOps.isInfoHost("example.info:443"))
         assertFalse(ServerListOps.isInfoLink(realLink))
         assertFalse(ServerListOps.isInfoHost("infonet.example.com"))
         assertFalse(ServerListOps.isInfoHost(""))
+        // SNI or transport host pointing at .info is also blocked.
+        val sniInfo = "vless://11111111-2222-3333-4444-555555555555@1.2.3.4:443?type=tcp&security=tls&sni=info.example.com#x"
+        val wsInfo = "vless://11111111-2222-3333-4444-555555555555@1.2.3.4:443?type=ws&security=tls&host=panel.example.info#x"
+        assertTrue(ServerListOps.isInfoLink(sniInfo))
+        assertTrue(ServerListOps.isInfoLink(wsInfo))
+        assertFalse(ServerListOps.isInfoLink("vless://11111111-2222-3333-4444-555555555555@1.2.3.4:443?type=tcp&security=tls&sni=example.com#x"))
     }
 
     @Test
@@ -192,6 +203,17 @@ class ServerListOpsTest {
         )
         assertEquals(listOf(infoLink, realLink), sorted.map { it.link })
         assertEquals(2, newSelected)
+    }
+
+    @Test
+    fun onlyInfoEntriesYieldNoSelection() {
+        val (_, selected) = ServerListOps.renumber(listOf(srv(1, infoLink), srv(2, dotInfoLink)), null)
+        assertEquals(-1, selected)
+        val (_, selected2) = ServerListOps.renumber(listOf(srv(1, infoLink)), infoLink)
+        assertEquals(-1, selected2)
+        // Profile selectedServer must never fall back to an info entry.
+        val profile = ServerProfile(1, "p", listOf(srv(1, infoLink)), 1, emptyList())
+        assertEquals(null, profile.selectedServer)
     }
 
     @Test

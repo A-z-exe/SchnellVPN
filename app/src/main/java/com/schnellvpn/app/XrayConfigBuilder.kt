@@ -38,15 +38,19 @@ object XrayConfigBuilder {
         outboundOverride: String? = null,
         smartRouting: Boolean = false
     ): String {
-        val outbound = if (outboundOverride != null) {
-            try {
-                JSONObject(outboundOverride).apply { put("tag", "proxy") }
-            } catch (e: Exception) {
-                parseOutbound(link)
-            }
-        } else {
-            parseOutbound(link)
+        if (ServerListOps.isInfoLink(link)) {
+            throw IllegalArgumentException("Informational .info servers cannot be used")
         }
+        var overrideObj: JSONObject? = null
+        if (outboundOverride != null) {
+            overrideObj = try {
+                JSONObject(outboundOverride)
+            } catch (e: Exception) {
+                null
+            }
+            if (overrideObj != null && ServerListOps.isInfoOutbound(overrideObj)) overrideObj = null
+        }
+        val outbound = (overrideObj ?: parseOutbound(link)).apply { put("tag", "proxy") }
 
         val root = JSONObject()
 
@@ -166,7 +170,7 @@ object XrayConfigBuilder {
 
         links.forEachIndexed { i, link ->
             val host = try { endpointOf(link)?.first } catch (e: Exception) { null }
-            val outbound = if (host == null || isLocalH(host) || ServerListOps.isInfoHost(host)) null else
+            val outbound = if (host == null || isLocalH(host) || ServerListOps.isInfoLink(link)) null else
                 try { parseOutbound(link) } catch (e: Exception) { null }
 
             if (outbound == null) {

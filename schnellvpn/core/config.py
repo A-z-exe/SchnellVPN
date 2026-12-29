@@ -7,7 +7,14 @@ import json
 import sys
 from typing import Any, Mapping, Optional
 
-from .links import LinkError, endpoint_entry, is_local_host, parse_outbound
+from .links import (
+    LinkError,
+    endpoint_entry,
+    is_info_host,
+    is_info_link,
+    is_local_host,
+    parse_outbound,
+)
 
 # 10808/10809 are the requested system-proxy ports. When another program
 # already holds them (e.g. v2rayN defaults to the same range), client.py
@@ -169,6 +176,8 @@ def build_config(
     tun: bool = False,
 ) -> dict[str, Any]:
     outbound = parse_outbound(link)
+    if is_info_link(link) or is_info_host(_endpoint_host(outbound) or ""):
+        raise LinkError("Informational .info servers cannot be used for a tunnel")
     outbound["tag"] = "proxy"
     address = _endpoint_host(outbound)
     if address and _rejected_plain_outbound(outbound, address):
@@ -269,6 +278,8 @@ def build_delay_probe_config(
         if (
             outbound is None
             or address is None
+            or is_info_host(address)
+            or is_info_link(link)
             or is_local_host(address)
             or _rejected_plain_outbound(outbound, address)
         ):

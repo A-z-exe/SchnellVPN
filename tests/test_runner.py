@@ -25,6 +25,13 @@ def _listener() -> socket.socket:
     return sock
 
 
+def _stub_binary(path: Path) -> Path:
+    """A stub with a valid container so verify_binary lets start() reach port logic."""
+    import sys
+    path.write_bytes((b"MZ" if sys.platform == "win32" else b"\x7fELF") + b"\x00" * 64)
+    return path
+
+
 def test_config_ports_covers_every_inbound():
     config = {
         "inbounds": [
@@ -56,8 +63,7 @@ def test_looks_like_ours_matches_installed_and_portable_paths():
 def test_start_refuses_a_port_owned_by_someone_else(tmp_path, monkeypatch):
     sock = _listener()
     port = sock.getsockname()[1]
-    binary = tmp_path / "xray.exe"
-    binary.write_bytes(b"stub")
+    binary = _stub_binary(tmp_path / "xray.exe")
     monkeypatch.setattr(XrayProcess, "stale_pids", lambda self: [])
     try:
         process = XrayProcess(binary=binary, data_dir=tmp_path)
@@ -72,8 +78,7 @@ def test_start_refuses_a_port_owned_by_someone_else(tmp_path, monkeypatch):
 def test_start_cleans_a_leftover_owner_before_binding(tmp_path, monkeypatch):
     sock = _listener()
     port = sock.getsockname()[1]
-    binary = tmp_path / "xray.exe"
-    binary.write_bytes(b"stub")
+    binary = _stub_binary(tmp_path / "xray.exe")
     killed: list[int] = []
 
     def fake_cleanup(self, ports=()):

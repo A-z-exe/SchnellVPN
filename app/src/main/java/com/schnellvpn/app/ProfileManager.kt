@@ -28,6 +28,7 @@ object ProfileManager {
     private const val KEY_SMART_PROTOCOL = "smart_protocol"
     private const val KEY_SPEED_OPTIMIZE = "speed_optimize"
     private const val KEY_MR_NETWORK = "mr_network"
+    private const val KEY_CLEAR_INTERNET = "clear_internet"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -196,6 +197,17 @@ object ProfileManager {
     fun loadMrNetwork(context: Context): Boolean =
         prefs(context).getBoolean(KEY_MR_NETWORK, true) ||
             prefs(context).getBoolean(KEY_SMART_CONNECT, false)
+
+    /**
+     * «کلیر اینترنت»: فقط سرور دستیِ انتخاب‌شده، بدون سوئیچ خودکار.
+     * بعد از قطعی اینترنت دوباره فقط به همان سرور وصل می‌شود (مناسب ترید).
+     */
+    fun saveClearInternet(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CLEAR_INTERNET, enabled).apply()
+    }
+
+    fun loadClearInternet(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CLEAR_INTERNET, false)
 
     fun saveAutoConnect(context: Context, enabled: Boolean) {
         prefs(context).edit()

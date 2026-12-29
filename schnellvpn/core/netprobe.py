@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 from urllib.parse import urlsplit
 
-from .links import endpoint_of, is_local_host, security_of, server_name_of
+from .links import endpoint_of, is_info_link, is_local_host, security_of, server_name_of
 
 
 def resolve_ipv4(host: str, timeout: float = 2.0) -> Optional[str]:
@@ -431,6 +431,8 @@ def handshake_ping(
 
 
 def ping_link(link: str) -> Optional[int]:
+    if is_info_link(link):
+        return None
     endpoint = endpoint_of(link)
     if not endpoint:
         return None

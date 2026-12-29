@@ -128,6 +128,74 @@ private val TRANSLATIONS: Map<String, List<String>> = mapOf(
         "켜짐 — 최고의 서버를 선택합니다",
         "有効 — 最適サーバーを選択します"
     ),
+    // کلیر اینترنت (قفل روی سرور انتخابی برای تریدرها)
+    "کلیر اینترنت" to listOf("Clear Internet", "Klares Internet", "클리어 인터넷", "クリアインターネット"),
+    "فقط به سرور انتخابی وصل می‌شود و بعد از قطعی اینترنت یا تغییر IP همان سرور را برمی‌گرداند (مناسب تریدرها)" to listOf(
+        "Connects only to the selected server and reconnects the same server after an internet drop or IP change (for traders)",
+        "Verbindet nur mit dem ausgewählten Server und verbindet nach Internetausfall oder IP-Wechsel wieder denselben Server (für Trader)",
+        "선택한 서버에만 연결하고 인터넷 끊김 또는 IP 변경 후 같은 서버로 다시 연결합니다 (트레이더용)",
+        "選択したサーバーにのみ接続し、インターネット切断やIP変更後も同じサーバーに再接続します（トレーダー向け）"
+    ),
+    "کلیر اینترنت روشن شد — فقط به سرور انتخابی وصل می‌شود" to listOf(
+        "Clear Internet is on — connects only to the selected server",
+        "Klares Internet ist an — verbindet nur mit dem ausgewählten Server",
+        "클리어 인터넷 켜짐 — 선택한 서버에만 연결합니다",
+        "クリアインターネット有効 — 選択したサーバーにのみ接続します"
+    ),
+    "کلیر اینترنت خاموش شد" to listOf(
+        "Clear Internet is off",
+        "Klares Internet ist aus",
+        "클리어 인터넷 꺼짐",
+        "クリアインターネット無効"
+    ),
+    "آقای شبکه فعال شد — کلیر اینترنت خاموش شد" to listOf(
+        "Mr. Network is on — Clear Internet is off",
+        "Herr Netzwerk ist an — Klares Internet ist aus",
+        "Mr. 네트워크 켜짐 — 클리어 인터넷 꺼짐",
+        "Mr. ネットワーク有効 — クリアインターネット無効"
+    ),
+    "کلیر اینترنت: همین سرور متصل است" to listOf(
+        "Clear Internet: this server is already connected",
+        "Klares Internet: Dieser Server ist bereits verbunden",
+        "클리어 인터넷: 이미 이 서버에 연결됨",
+        "クリアインターネット: このサーバーに接続済みです"
+    ),
+    "کلیر اینترنت: اتصال فقط به سرور انتخابی" to listOf(
+        "Clear Internet: connecting only to the selected server",
+        "Klares Internet: Verbindung nur zum ausgewählten Server",
+        "클리어 인터넷: 선택한 서버에만 연결",
+        "クリアインターネット: 選択したサーバーにのみ接続"
+    ),
+    "🔁 کلیر اینترنت: تلاش مجدد برای همان سرور…" to listOf(
+        "🔁 Clear Internet: retrying the same server…",
+        "🔁 Klares Internet: Derselbe Server wird erneut versucht…",
+        "🔁 클리어 인터넷: 같은 서버 재시도 중…",
+        "🔁 クリアインターネット: 同じサーバーに再試行中…"
+    ),
+    "🔁 کلیر اینترنت: اتصال مجدد به همان سرور…" to listOf(
+        "🔁 Clear Internet: reconnecting to the same server…",
+        "🔁 Klares Internet: Verbindung zum selben Server wird wiederhergestellt…",
+        "🔁 클리어 인터넷: 같은 서버로 재연결 중…",
+        "🔁 クリアインターネット: 同じサーバーに再接続中…"
+    ),
+    "📴 اینترنت قطع شد — منتظر بازگشت اینترنت…" to listOf(
+        "📴 Internet lost — waiting for it to return…",
+        "📴 Internet getrennt — warte auf Rückkehr…",
+        "📴 인터넷 끊김 — 복구 대기 중…",
+        "📴 インターネット切断 — 復帰を待機中…"
+    ),
+    "اتصال افتاد؛ دوباره به همان سرور وصل می‌شوم" to listOf(
+        "Connection dropped; reconnecting to the same server",
+        "Verbindung verloren; verbinde erneut mit demselben Server",
+        "연결이 끊겼습니다; 같은 서버로 다시 연결합니다",
+        "接続が切れました。同じサーバーに再接続します"
+    ),
+    "سرور قبلی جواب نداد؛ سرور جایگزین" to listOf(
+        "Previous server did not respond; backup server",
+        "Vorheriger Server antwortete nicht; Ersatzserver",
+        "이전 서버가 응답하지 않음; 대체 서버",
+        "前のサーバーが応答しません; 代替サーバー"
+    ),
     "همه سرورها در دسترس نبودند؛ اتصال را دستی برقرار کن" to listOf(
         "No server was reachable; please connect manually",
         "Kein Server war erreichbar; bitte manuell verbinden",

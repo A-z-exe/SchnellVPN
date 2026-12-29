@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from .links import is_info_link
+
 
 @dataclass
 class VpnServer:
@@ -15,13 +17,18 @@ class VpnServer:
     source: str = ""
 
     @property
+    def is_info(self) -> bool:
+        """True for informational `.info` account lines that must never be used."""
+        return is_info_link(self.link)
+
+    @property
     def pinned(self) -> bool:
-        """Servers whose address carries `info.` are kept at the top of the list.
+        """Informational entries are shown at the top of the table.
 
         Checks the whole link (host, SNI and remarks), case-insensitively, so
         `info.` in a domain like `info.example.com` or in a remark is enough.
         """
-        return "info." in self.link.lower()
+        return self.is_info or "info." in self.link.lower()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -59,8 +66,12 @@ class Profile:
     def selected_server(self) -> Optional[VpnServer]:
         for server in self.servers:
             if server.id == self.selected_server_id:
-                return server
-        return self.servers[0] if self.servers else None
+                if not server.is_info:
+                    return server
+                break
+        # Never fall back to an informational `.info` entry; pick the first
+        # real server, or None when only informational rows exist.
+        return next((server for server in self.servers if not server.is_info), None)
 
     def to_dict(self) -> dict[str, Any]:
         return {

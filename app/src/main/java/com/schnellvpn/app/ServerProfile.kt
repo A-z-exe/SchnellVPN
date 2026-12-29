@@ -11,7 +11,8 @@ data class ServerProfile(
     val selectedServerId: Int,
     val subscriptionUrls: List<String>
 ) {
-    /** سرور انتخاب‌شده؛ اگر پیدا نشد، اولین سرور. */
+    /** سرور انتخاب‌شده؛ ورودی‌های اطلاعاتی `.info` هرگز انتخاب نمی‌شوند. */
     val selectedServer: VpnServer?
-        get() = servers.find { it.id == selectedServerId } ?: servers.firstOrNull()
+        get() = servers.find { it.id == selectedServerId && !ServerListOps.isInfoLink(it.link) }
+            ?: servers.firstOrNull { !ServerListOps.isInfoLink(it.link) }
 }

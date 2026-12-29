@@ -498,8 +498,12 @@ class MainWindow(QMainWindow):
             text = "\n".join(profile.subscription_urls)
         else:
             server = next(
-                (s for s in profile.servers if s.id == profile.selected_server_id),
-                profile.servers[0] if profile.servers else None,
+                (
+                    s
+                    for s in profile.servers
+                    if s.id == profile.selected_server_id and not s.is_info
+                ),
+                next((s for s in profile.servers if not s.is_info), None),
             )
             text = server.link if server else ""
         if not text:
@@ -832,7 +836,8 @@ class MainWindow(QMainWindow):
                 server.id = index
                 server.source = url
             profile.servers = ordered
-            profile.selected_server_id = ordered[0].id
+            first_real = next((s for s in ordered if not s.is_info), None)
+            profile.selected_server_id = first_real.id if first_real else 0
             self.store.save()
             self._populate_profiles()
             self.current_server = profile.selected_server
@@ -991,7 +996,7 @@ class MainWindow(QMainWindow):
         # position in the list but its ID stays valid; keep selection intact.
         if self.current_server is None:
             for srv in profile.servers:
-                if srv.id == profile.selected_server_id:
+                if srv.id == profile.selected_server_id and not srv.is_info:
                     self.current_server = srv
                     break
 
@@ -1098,6 +1103,10 @@ class MainWindow(QMainWindow):
         server = self._find_server(profile_id, server_id)
         if server is None:
             return
+        if server.is_info:
+            # Informational `.info` rows are display-only and never selectable.
+            self._set_hint(t(self.lang, "select_server_hint"))
+            return
         # Single click only selects: it must not drop or re-establish a live
         # tunnel. Activating (connecting / switching) happens on a double
         # click or Enter — see _activate_server_item.
@@ -1134,6 +1143,9 @@ class MainWindow(QMainWindow):
             self._sync_profile_combo()
         server = self._find_server(profile_id, server_id)
         if server is None:
+            return
+        if server.is_info:
+            self._set_hint(t(self.lang, "select_server_hint"))
             return
         connected_id = self.current_server.id if self.current_server else None
         self.store.select_server(server.id)
@@ -1379,14 +1391,16 @@ class MainWindow(QMainWindow):
             if old_selected
             else None
         )
+        first_real = next((s for s in merged if not s.is_info), None)
         profile.selected_server_id = next(
             (
                 server.id
                 for server in merged
-                if selected_key
+                if not server.is_info
+                and selected_key
                 and subscription.dedup_key(server.link, server.name) == selected_key
             ),
-            merged[0].id,
+            first_real.id if first_real else 0,
         )
         for server in old:
             self.pings.pop(server.id, None)
@@ -1411,7 +1425,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ ping / delay
 
     def _ping_all(self) -> None:
-        servers = list(self.store.profile.servers)
+        # Informational `.info` entries are never pinged.
+        servers = [s for s in self.store.profile.servers if not s.is_info]
         if not servers:
             self._set_hint(t(self.lang, "no_servers_to_test"))
             return
@@ -1430,7 +1445,8 @@ class MainWindow(QMainWindow):
         self._refresh_metrics()
 
     def _test_delays(self) -> None:
-        servers = list(self.store.profile.servers)
+        # Informational `.info` entries are never tested (no tunnel/probe).
+        servers = [s for s in self.store.profile.servers if not s.is_info]
         if not servers:
             self._set_hint(t(self.lang, "no_servers_to_test"))
             return
@@ -1837,7 +1853,9 @@ class MainWindow(QMainWindow):
             self._connect_async()
 
     def _connect_smart_async(self) -> None:
-        servers = [s for s in self.store.profile.servers if s.link]
+        servers = [
+            s for s in self.store.profile.servers if s.link and not s.is_info
+        ]
         if not servers:
             self._set_hint(t(self.lang, "select_server_hint"))
             return
@@ -1884,6 +1902,10 @@ class MainWindow(QMainWindow):
 
     def _connect_async(self) -> None:
         server = self.current_server or self.store.profile.selected_server
+        if server is not None and server.is_info:
+            server = next(
+                (s for s in self.store.profile.servers if not s.is_info), None
+            )
         if server is None:
             self._set_hint(t(self.lang, "select_server_hint"))
             return
@@ -2264,7 +2286,11 @@ class MainWindow(QMainWindow):
                 exclude=self._failed_servers,
             )
             return ranked[0] if ranked else None
-        return self.current_server
+        if self.current_server is not None and not self.current_server.is_info:
+            return self.current_server
+        return next(
+            (s for s in self.store.profile.servers if not s.is_info), None
+        )
 
     # ------------------------------------------------------------------ state / chips
 
