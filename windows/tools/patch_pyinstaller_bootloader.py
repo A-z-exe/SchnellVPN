@@ -79,7 +79,9 @@ def _replace(path: Path, old: str, new: str, label: str) -> None:
     count = text.count(old)
     if count != 1:
         raise SystemExit(f"{label}: expected 1 match in {path}, found {count}")
-    path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="")
+    # write_bytes keeps the source's original line endings and works on the
+    # Python 3.8 interpreter used by the Windows 7 build.
+    path.write_bytes(text.replace(old, new, 1).encode("utf-8"))
     print(f"{label}: patched")
 
 
