@@ -45,6 +45,50 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements-dev.txt
 
+      # A running onefile build hands its _PYI_* variables to the update helper
+      # and the helper passes them to the replacement exe. The stock bootloader
+      # then reuses the old, already-deleted _MEI directory, skips extraction and
+      # exits without booting, so every in-app update rolled back. Patch the
+      # bootloader to reset the environment when that directory is gone.
+      - name: Patch PyInstaller bootloader source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pyiVersion = python -c "import PyInstaller; print(PyInstaller.__version__)"
+          $srcRoot = Join-Path $env:RUNNER_TEMP "pyi-bootloader-src"
+          Remove-Item $srcRoot -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $srcRoot | Out-Null
+          python -m pip download "pyinstaller==$pyiVersion" --no-binary :all: --no-deps -d $srcRoot
+          $sdist = Get-ChildItem $srcRoot -Filter "pyinstaller-*.tar.gz" | Select-Object -First 1
+          if (-not $sdist) { throw "PyInstaller sdist was not downloaded" }
+          python -c "import sys, tarfile; tarfile.open(sys.argv[1], 'r:gz').extractall(sys.argv[2])" $sdist.FullName $srcRoot
+          $srcDir = Get-ChildItem $srcRoot -Directory | Where-Object { $_.Name -like "pyinstaller-*" } | Select-Object -First 1
+          python tools/patch_pyinstaller_bootloader.py $srcDir.FullName
+          "PYI_SRC=$($srcDir.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build patched PyInstaller bootloader
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $srcDir = $env:PYI_SRC
+          Push-Location (Join-Path $srcDir "bootloader")
+          try {
+            python waf all
+            if ($LASTEXITCODE -ne 0) { throw "bootloader build failed" }
+          } finally {
+            Pop-Location
+          }
+          $pyiDir = python -c "import pathlib, PyInstaller; print(pathlib.Path(PyInstaller.__file__).parent)"
+          $built = Join-Path $srcDir "PyInstaller\bootloader\Windows-64bit-intel"
+          $target = Join-Path $pyiDir "bootloader\Windows-64bit-intel"
+          if (-not (Test-Path (Join-Path $built "run.exe"))) { throw "patched bootloader was not built" }
+          Copy-Item (Join-Path $built "*.exe") $target -Force
+          Get-ChildItem $target | Format-Table Name, Length -AutoSize
+
       - name: Fetch the Xray Windows core
         shell: pwsh
         run: |
@@ -237,6 +281,47 @@ jobs:
         run: |
           python -c "import struct, sys; assert struct.calcsize('P') == 4; print(sys.version)"
           python -m pip install -r requirements-win7.txt
+
+      # Same stale PyInstaller environment fix as the x64 bootloader, adapted
+      # to the 5.x bootloader's _MEIPASS2 inheritance.
+      - name: Patch PyInstaller 5.x bootloader source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pyiVersion = python -c "import PyInstaller; print(PyInstaller.__version__)"
+          $srcRoot = Join-Path $env:RUNNER_TEMP "pyi5-bootloader-src"
+          Remove-Item $srcRoot -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $srcRoot | Out-Null
+          python -m pip download "pyinstaller==$pyiVersion" --no-binary :all: --no-deps -d $srcRoot
+          $sdist = Get-ChildItem $srcRoot -Filter "pyinstaller-*.tar.gz" | Select-Object -First 1
+          if (-not $sdist) { throw "PyInstaller sdist was not downloaded" }
+          python -c "import sys, tarfile; tarfile.open(sys.argv[1], 'r:gz').extractall(sys.argv[2])" $sdist.FullName $srcRoot
+          $srcDir = Get-ChildItem $srcRoot -Directory | Where-Object { $_.Name -like "pyinstaller-*" } | Select-Object -First 1
+          python tools/patch_pyinstaller_bootloader.py $srcDir.FullName
+          "PYI5_SRC=$($srcDir.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build patched PyInstaller 5.x bootloader
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $srcDir = $env:PYI5_SRC
+          Push-Location (Join-Path $srcDir "bootloader")
+          try {
+            python waf all
+            if ($LASTEXITCODE -ne 0) { throw "bootloader build failed" }
+          } finally {
+            Pop-Location
+          }
+          $pyiDir = python -c "import pathlib, PyInstaller; print(pathlib.Path(PyInstaller.__file__).parent)"
+          $built = Join-Path $srcDir "PyInstaller\bootloader\Windows-32bit-intel"
+          $target = Join-Path $pyiDir "bootloader\Windows-32bit-intel"
+          if (-not (Test-Path (Join-Path $built "run.exe"))) { throw "patched bootloader was not built" }
+          Copy-Item (Join-Path $built "*.exe") $target -Force
+          Get-ChildItem $target | Format-Table Name, Length -AutoSize
 
       - name: Fetch the Xray win7-32 core
         shell: pwsh

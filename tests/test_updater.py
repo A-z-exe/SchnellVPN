@@ -152,6 +152,7 @@ def test_install_helper_is_hidden_and_kills_only_its_own_tree(tmp_path, monkeypa
     def fake_popen(args, **kwargs):
         launched["args"] = list(args)
         launched["flags"] = kwargs.get("creationflags", 0)
+        launched["env"] = kwargs.get("env")
         launched["script"] = Path(args[-1])
         (temp / "schnellvpn-update.lock").touch()
         return object()
@@ -181,11 +182,61 @@ def test_install_helper_is_hidden_and_kills_only_its_own_tree(tmp_path, monkeypa
     assert "$OldPid" in text
     assert "Get-Process -Id $OldPid" in text
     assert "old build exited" in text
+    # Regression: the old build's PyInstaller onefile variables must never reach
+    # the helper or the replacement exe, or the new build skips extraction and
+    # exits before writing its boot marker (every in-app update rolled back).
+    assert "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'" in text
+    assert "_PYI_ARCHIVE_FILE" in text
+    assert "_MEIPASS2" in text
+    assert launched["env"] is not None
+    assert launched["env"].get("PYINSTALLER_RESET_ENVIRONMENT") == "1"
+    assert not any(
+        key.upper().startswith("_PYI_") or key.upper() == "_MEIPASS2"
+        for key in launched["env"]
+    )
     if _updater.sys.platform == "win32":
         assert launched["flags"] & _updater.subprocess.CREATE_NO_WINDOW
         # Regression: DETACHED_PROCESS makes powershell.exe -File exit with
         # code 0 without running the helper, so the update never installs.
         assert not launched["flags"] & getattr(_updater.subprocess, "DETACHED_PROCESS", 0)
+
+
+def test_install_helper_drops_inherited_pyinstaller_environment(tmp_path, monkeypatch):
+    """Regression: launched from a frozen onefile build, the helper inherited
+    `_PYI_*` / `_MEIPASS2` pointing at the old archive. The replacement exe then
+    believed it was a child of that archive, skipped extraction and never wrote
+    its boot marker, so the helper rolled back. Those variables must be gone and
+    the bootloader told to reset its environment."""
+    temp, current, update = _install_fixture(tmp_path, monkeypatch)
+    monkeypatch.setenv("_PYI_APPLICATION_HOME_DIR", r"C:\old\_MEI12345")
+    monkeypatch.setenv("_PYI_ARCHIVE_FILE", str(current))
+    monkeypatch.setenv("_PYI_PARENT_PROCESS_LEVEL", "1")
+    monkeypatch.setenv("_PYI_SPLASH_IPC", "1234")
+    monkeypatch.setenv("_MEIPASS2", r"C:\old\_MEI12345")
+    captured = {}
+
+    def fake_popen(args, **kwargs):
+        captured["env"] = kwargs.get("env")
+        captured["script"] = Path(args[-1])
+        (temp / "schnellvpn-update.lock").touch()
+        return object()
+
+    monkeypatch.setattr(_updater.subprocess, "Popen", fake_popen)
+    _updater.install(update, current_exe=current, version="9.9.9")
+
+    env = captured["env"]
+    assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+    for name in _updater._PYINSTALLER_ENV_VARS:
+        assert name not in env
+    assert not any(key.upper().startswith("_PYI_") for key in env)
+    # The parent process's own environment must stay untouched.
+    assert _updater.os.environ["_PYI_APPLICATION_HOME_DIR"] == r"C:\old\_MEI12345"
+    # The helper clears the variables again right before launching either exe,
+    # including the rollback relaunch.
+    text = captured["script"].read_text(encoding="utf-8-sig")
+    assert text.count("$env:PYINSTALLER_RESET_ENVIRONMENT = '1'") >= 3
+    assert "Remove-Item -Path ('Env:' + $name)" in text
+    assert "Start-Process -FilePath $Target" in text
 
 
 def test_install_helper_script_has_a_utf8_bom(tmp_path, monkeypatch):

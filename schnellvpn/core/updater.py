@@ -599,6 +599,32 @@ def _ps(text: object) -> str:
     return "'" + str(text).replace("'", "''") + "'"
 
 
+# Variables a PyInstaller onefile child inherits from the running build. If the
+# replacement exe starts with them still pointing at the old archive, its
+# bootloader treats itself as a child of that archive, skips extraction and
+# exits before the window (and the boot marker) exists - every in-app update
+# rolled back. PYINSTALLER_RESET_ENVIRONMENT tells PyInstaller 6.10+ to ignore
+# them; removing them also covers the older 5.x `_MEIPASS2` bootloader.
+_PYINSTALLER_ENV_VARS = (
+    "_PYI_APPLICATION_HOME_DIR",
+    "_PYI_ARCHIVE_FILE",
+    "_PYI_PARENT_PROCESS_LEVEL",
+    "_PYI_SPLASH_IPC",
+    "_MEIPASS2",
+)
+
+
+def _clean_env() -> dict[str, str]:
+    """Return an environment safe for launching the update helper/new build."""
+    env = dict(os.environ)
+    for key in list(env):
+        upper = key.upper()
+        if upper.startswith("_PYI_") or upper == "_MEIPASS2":
+            env.pop(key, None)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def _helper_script(
     target: Path,
     update_path: Path,
@@ -611,8 +637,15 @@ def _helper_script(
     old_parent_pid: int = 0,
 ) -> str:
     runtime_dir = r"%LOCALAPPDATA%\SchnellVPN\runtime"
+    clear_names = ",".join(_ps(name) for name in _PYINSTALLER_ENV_VARS)
     return (
         "$ErrorActionPreference = 'SilentlyContinue'\n"
+        "# Never pass the old build's PyInstaller onefile state to the new exe, and\n"
+        "# tell its bootloader to reset it, or the fresh build exits without booting.\n"
+        f"foreach ($name in @({clear_names})) {{\n"
+        "  Remove-Item -Path ('Env:' + $name) -ErrorAction SilentlyContinue\n"
+        "}\n"
+        "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
         f"$Target = {_ps(target)}\n"
         f"$Update = {_ps(update_path)}\n"
         f"$Backup = {_ps(backup)}\n"
@@ -639,7 +672,11 @@ def _helper_script(
         "  for ($i = 0; $i -lt 20; $i++) {\n"
         "    try { Rename-Item -Path $Backup -NewName $Leaf -ErrorAction Stop; break } catch { Start-Sleep -Seconds 1 }\n"
         "  }\n"
-        "  if (Test-Path $Target) { Log 'backup restored'; Start-Process -FilePath $Target }\n"
+        "  if (Test-Path $Target) {\n"
+        "    Log 'backup restored'\n"
+        "    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
+        "    Start-Process -FilePath $Target\n"
+        "  }\n"
         "  else { Log 'restore failed: target missing' }\n"
         "}\n"
         "\n"
@@ -698,6 +735,7 @@ def _helper_script(
         "    if ($attempt -gt 1) { Start-Sleep -Seconds 12 }\n"
         "    if (Test-Path $Marker) { Remove-Item $Marker -Force }\n"
         "    Log ('launch attempt ' + $attempt)\n"
+        "    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
         "    $proc = Start-Process -FilePath $Target -PassThru\n"
         "    for ($j = 0; $j -lt 75; $j++) {\n"
         "      if (Test-Path $Marker) { $ok = $true; break }\n"
@@ -815,6 +853,7 @@ def install(
             stderr=subprocess.DEVNULL,
             creationflags=flags,
             close_fds=True,
+            env=_clean_env(),
         )
     except OSError as exc:
         raise RuntimeError(f"could not start the update helper: {exc}") from exc
