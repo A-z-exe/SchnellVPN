@@ -10,8 +10,16 @@ concludes it is a child of the old archive, reuses the already-deleted ``_MEI``
 directory, skips extraction and dies before opening its window - so every
 in-app update rolled back.
 
-The patches make inheritance conditional on the extracted directory still
-existing; otherwise the bootloader resets the environment like a fresh launch.
+For PyInstaller 6.x the patch also requires the inherited environment to come
+from a live ancestor process running the same executable (checked with the
+bootloader's own parent-PID / parent-executable validation). The old build's
+``_MEI`` directory often survives an unclean exit or a failed update, so the
+directory merely existing is not proof that this exe is its child; inheriting
+it would run the old build's extracted Python code instead of the new one.
+Otherwise the bootloader resets the environment like a fresh launch.
+
+PyInstaller 5.x on Windows unsets ``_MEIPASS2`` before Python starts, so helper
+relaunches do not see it; there the patch only drops a missing directory.
 
 Usage: python patch_pyinstaller_bootloader.py <pyinstaller-sdist-dir>
 """
@@ -32,17 +40,41 @@ V6_OLD = """            if (strcmp(pyi_ctx->archive_filename, env_var_value) == 
 
 V6_NEW = """            if (strcmp(pyi_ctx->archive_filename, env_var_value) == 0) {
                 /* SchnellVPN patch: only inherit the parent's onefile environment
-                 * when its extracted _MEI directory still exists. During an
-                 * in-app update the old build's directory is already gone by the
-                 * time the replacement exe starts, so reusing it makes this
-                 * process behave like a child that is missing its files and die
-                 * before booting. Reset the environment in that case. */
+                 * when it belongs to a live ancestor process that is running the
+                 * same executable, and its extracted _MEI directory exists. During
+                 * an in-app update the old build's _MEI directory can survive
+                 * while the process that created it is gone; inheriting it would
+                 * run the old build's extracted Python code instead of this new
+                 * exe and never write the new build's start marker. The bootloader
+                 * encodes the originating parent's PID in the _MEI directory name,
+                 * so verify that PID is our immediate parent and that the parent
+                 * still runs this executable. Otherwise reset the environment like
+                 * a fresh launch. */
                 char *parent_home_dir = pyi_getenv("_PYI_APPLICATION_HOME_DIR");
+                bool inherited_env_ok = false;
                 if (parent_home_dir && parent_home_dir[0] && pyi_path_exists(parent_home_dir) == 1) {
+                    const char *home_basename = parent_home_dir;
+                    const char *sep = strrchr(parent_home_dir, '\\\\');
+                    const char *fsep = strrchr(parent_home_dir, '/');
+                    unsigned int parent_pid = 0;
+                    if (fsep && (!sep || fsep > sep)) {
+                        sep = fsep;
+                    }
+                    if (sep) {
+                        home_basename = sep + 1;
+                    }
+                    if (sscanf(home_basename, "_MEI%08x", &parent_pid) == 1 && parent_pid > 4) {
+                        if (pyi_security_verify_onefile_parent_pid(pyi_ctx, parent_pid, false) &&
+                                pyi_security_verify_onefile_parent_executable(pyi_ctx, parent_pid)) {
+                            inherited_env_ok = true;
+                        }
+                    }
+                }
+                if (inherited_env_ok) {
                     PYI_DEBUG("LOADER: using same archive file as parent environment!\\n");
                     reset_environment = false;
                 } else {
-                    PYI_DEBUG("LOADER: inherited application home directory is missing; resetting environment!\\n");
+                    PYI_DEBUG("LOADER: inherited onefile environment is stale; resetting environment!\\n");
                 }
                 free(parent_home_dir);
             } else {
