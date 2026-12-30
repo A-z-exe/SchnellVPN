@@ -22,25 +22,24 @@
       }
     },
     {
-      "id": "update-to-1-8-4-2026",
+      "id": "update-to-1-8-5-windows-2026",
       "level": "info",
       "platforms": [
         "windows",
-        "linux",
-        "android"
+        "linux"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.7.32",
+      "max_version": "1.8.4",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی سرعت به نسخهٔ ۱.۸.۴",
-        "en": "Speed update to version 1.8.4",
-        "de": "Geschwindigkeitsupdate auf Version 1.8.4"
+        "fa": "به‌روزرسانی سریع به نسخهٔ ۱.۸.۵",
+        "en": "Update to version 1.8.5",
+        "de": "Update auf Version 1.8.5"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۸.۴ بهینه‌سازی سرعت را به اندروید اضافه می‌کند: سایت‌های ایرانی و شبکهٔ محلی مستقیم و بدون دور زدن VPN باز می‌شوند تا سرعت بیشتر شود، و دکمهٔ «تست سرعت» پینگ، سرعت دانلود تقریبی و بهترین سرور پیشنهادی را نشان می‌دهد. همهٔ بهبودهای امنیتی و سبک‌سازی نسخهٔ ۱.۸.۳ حفظ شده است.",
-        "en": "Version 1.8.4 adds speed optimization to Android: Iranian and local-network traffic goes direct without detouring through the VPN for faster loading, and the new Speed Test button shows ping, approximate download speed and the recommended best server. All security and lightweight-UI improvements from 1.8.3 are kept.",
-        "de": "Version 1.8.4 bringt Geschwindigkeitsoptimierung für Android: iranische Websites und lokale Netzwerke laufen direkt ohne Umweg über das VPN, und die neue Schaltfläche „Geschwindigkeitstest“ zeigt Ping, ungefähre Download-Geschwindigkeit und den empfohlenen besten Server. Alle Sicherheits- und Leichtbau-Verbesserungen aus 1.8.3 bleiben erhalten."
+        "fa": "نسخهٔ ۱.۸.۵ اتصال را پایدارتر و خودترمیم می‌کند: «آقای شبکه» در صورت قطعی به‌طور خودکار سرور جایگزین را وصل می‌کند، حالت «کلیر اینترنت» اضافه شده که فقط سرور انتخاب‌شده را نگه می‌دارد و پس از قطعی دوباره همان را وصل می‌کند، اتصال به دامنه‌های info. به‌طور کامل مسدود شده، خطای هستهٔ Xray در ویندوز رفع شده و مصرف CPU در حالت بی‌کار تقریباً صفر است.",
+        "en": "Version 1.8.5 makes connections stable and self-recovering: Mr. Network automatically switches to a backup server on a drop, Clear Internet mode stays on the chosen server and reconnects it after drops, .info domains are fully blocked, the Windows Xray core error is fixed, and idle CPU usage is nearly zero.",
+        "de": "Version 1.8.5 macht Verbindungen stabil und selbstheilend: Herr Netzwerk wechselt bei einem Abbruch automatisch auf einen Ersatzserver, der Modus „Klare Internetverbindung“ bleibt beim gewählten Server und verbindet ihn nach Abbrüchen erneut, .info-Domains sind vollständig gesperrt, der Xray-Kernfehler unter Windows ist behoben und die CPU-Last im Leerlauf ist nahezu null."
       }
     },
     {
