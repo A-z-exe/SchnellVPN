@@ -311,7 +311,9 @@ jobs:
           $srcDir = $env:PYI5_SRC
           Push-Location (Join-Path $srcDir "bootloader")
           try {
-            python waf all
+            # The 5.x waf cannot probe the pointer size with the current MSVC,
+            # and this job is always 32-bit Python, so state the target arch.
+            python waf all --target-arch=32bit
             if ($LASTEXITCODE -ne 0) { throw "bootloader build failed" }
           } finally {
             Pop-Location
