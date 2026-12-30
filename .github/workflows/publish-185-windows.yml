@@ -1,0 +1,49 @@
+name: Refresh 1.8.5 Windows assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: "1.8.5"
+      TAG: "v1.8.5"
+    steps:
+      - name: Download Windows CI artifacts
+        run: |
+          set -euo pipefail
+          gh run download 52779940154 -R "${{ github.repository }}" -n SchnellVPN-windows -D dl/win
+          gh run download 52779940154 -R "${{ github.repository }}" -n SchnellVPN-msix -D dl/msix
+          gh run download 52779940154 -R "${{ github.repository }}" -n SchnellVPN-windows-win7 -D dl/win7
+
+      - name: Prepare and verify Windows assets
+        run: |
+          set -euo pipefail
+          rm -rf out
+          mkdir -p out
+          cp dl/win/SchnellVPN.exe out/SchnellVPN.exe
+          cp dl/win/SchnellVPN-*-Setup.exe out/
+          cp dl/msix/SchnellVPN-*.msix out/
+          cp dl/win7/SchnellVPN-Win7.exe out/
+          cd out
+          echo "$(sha256sum SchnellVPN.exe | cut -d' ' -f1)  SchnellVPN.exe" > SHA256SUMS.txt
+          echo "$(sha256sum SchnellVPN-${VERSION}-Setup.exe | cut -d' ' -f1)  SchnellVPN-${VERSION}-Setup.exe" > SHA256SUMS-Setup.txt
+          echo "$(sha256sum SchnellVPN-${VERSION}.msix | cut -d' ' -f1)  SchnellVPN-${VERSION}.msix" > SHA256SUMS-Msix.txt
+          echo "$(sha256sum SchnellVPN-Win7.exe | cut -d' ' -f1)  SchnellVPN-Win7.exe" > SHA256SUMS-Win7.txt
+          ls -l
+          for f in SHA256SUMS*.txt; do echo "--- $f"; cat "$f"; done
+
+      - name: Upload Windows assets to existing v1.8.5 release
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" out/* --clobber
+
+      - name: Verify release assets
+        run: |
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) \(.updatedAt)"'
