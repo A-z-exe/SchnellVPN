@@ -460,6 +460,37 @@ def internet_available(timeout: float = 1.5) -> bool:
     return False
 
 
+# Domestic sites that stay reachable on the national (whitelist) network.
+DOMESTIC_HOSTS = ("www.aparat.com", "www.digikala.com", "www.snapp.ir")
+
+
+def domestic_available(timeout: float = 1.5) -> bool:
+    for host in DOMESTIC_HOSTS:
+        try:
+            with socket.create_connection((host, 443), timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def network_mode(timeout: float = 1.5) -> str:
+    """Classify the current uplink: ``open``, ``national`` or ``offline``.
+
+    ``national`` means the domestic whitelist works but free endpoints do not;
+    the UI then guides the user to Mr. Network and compatible (relay/CDN)
+    configs.  Detection is best-effort and never raises.
+    """
+    try:
+        if internet_available(timeout):
+            return "open"
+        if domestic_available(timeout):
+            return "national"
+    except Exception:  # noqa: BLE001 - detection must never break the UI
+        pass
+    return "offline"
+
+
 # Best-effort public-IP providers; the check survives any one of them being
 # down. Only valid addresses are accepted, so an error page can never
 # masquerade as an IP.

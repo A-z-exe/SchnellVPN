@@ -168,6 +168,9 @@ class MainActivity : ComponentActivity() {
     private var speedResult by mutableStateOf<String?>(null)
     private var mrNetwork by mutableStateOf(true)
     private var clearInternet by mutableStateOf(false)
+    private var nationalNetwork by mutableStateOf(false)
+    private var emergencyLink by mutableStateOf("")
+    private var scanForEmergency = false
     private var tuningProtocol by mutableStateOf(false)
     private var showHotspotInfo by mutableStateOf(false)
     private var hotspotIps by mutableStateOf<List<String>>(emptyList())
@@ -189,6 +192,11 @@ class MainActivity : ComponentActivity() {
 
     // ==================== مجوز VPN ====================
     private var pendingLink: String? = null
+
+    // «تریدر»: قبل از آزاد کردن اینترنت از کاربر تأیید می‌گیریم
+    private var traderConfirmMessage by mutableStateOf("")
+    private var traderConfirmAction by mutableStateOf<(() -> Unit)?>(null)
+    private var traderConfirmAllowBlock by mutableStateOf(true)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -293,6 +301,8 @@ class MainActivity : ComponentActivity() {
         speedOptimize = ProfileManager.loadSpeedOptimize(this)
         clearInternet = ProfileManager.loadClearInternet(this)
         mrNetwork = ProfileManager.loadMrNetwork(this) && !clearInternet
+        emergencyLink = ProfileManager.loadEmergencyConfig(this)
+        handleIntentAction(intent)
 
         setContent {
             val colors = if (isDark) DarkColors else LightColors
@@ -361,6 +371,20 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 delay(1900)
                 showSplash = false
+            }
+
+            // Background probe: open / national / offline. Never blocks the UI;
+            // runs only while the screen is visible and slows down once connected
+            // so idle CPU stays near zero and nothing wakes up with the screen off.
+            LaunchedEffect(Unit) {
+                lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (true) {
+                        nationalNetwork = withContext(Dispatchers.IO) {
+                            runCatching { NetworkUtils.probeNetworkMode() }.getOrDefault("open") == "national"
+                        }
+                        delay(if (connected) 60000L else 20000L)
+                    }
+                }
             }
 
             // اعلان‌های استاتیک صفحه‌ی پروژه + پیام/فرمان‌های Worker ادمین؛ هر اعلان یک‌بار
@@ -435,6 +459,7 @@ class MainActivity : ComponentActivity() {
                                             isDark = isDark,
                                             mrNetwork = mrNetwork,
                                             clearInternet = clearInternet,
+                                            nationalNetwork = nationalNetwork,
                                             profiles = profiles,
                                             activeProfileId = activeProfileId,
                                             onSwitchProfile = { switchProfile(it) },
@@ -585,7 +610,7 @@ class MainActivity : ComponentActivity() {
                                                 if (mrNetwork && clearInternet) {
                                                     clearInternet = false
                                                     ProfileManager.saveClearInternet(this@MainActivity, false)
-                                                    showToast(scope, "آقای شبکه فعال شد — کلیر اینترنت خاموش شد")
+                                                    showToast(scope, "آقای شبکه فعال شد — تریدر خاموش شد")
                                                 }
                                             },
                                             clearInternet = clearInternet,
@@ -597,9 +622,9 @@ class MainActivity : ComponentActivity() {
                                                         mrNetwork = false
                                                         ProfileManager.saveMrNetwork(this@MainActivity, false)
                                                     }
-                                                    showToast(scope, "کلیر اینترنت روشن شد — فقط به سرور انتخابی وصل می‌شود")
+                                                    showToast(scope, "تریدر روشن شد — فقط به سرور انتخابی وصل می‌شود و در قطعی، اینترنت مسدود می‌ماند")
                                                 } else {
-                                                    showToast(scope, "کلیر اینترنت خاموش شد")
+                                                    showToast(scope, "تریدر خاموش شد")
                                                 }
                                             },
                                             tuningProtocol = tuningProtocol,
@@ -641,17 +666,43 @@ class MainActivity : ComponentActivity() {
                                             onSwitchProfile = { switchProfile(it) },
                                             onDeleteProfile = { deleteProfile(it) },
                                             onLogout = {
-                                                stopVpn()
-                                                ProfileManager.clearServers(this@MainActivity)
-                                                ProfileManager.clearSubscriptionUrls(this@MainActivity)
-                                                ProfileStore.clear(this@MainActivity)
-                                                profiles.clear()
-                                                activeProfileId = -1
-                                                subLink = ""
-                                                servers.clear()
-                                                selectedServerId = -1
-                                                loggedIn = false
-                                                currentTab = Tab.HOME
+                                                requireTraderRelease("خروج از حساب در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟") {
+                                                    stopVpn()
+                                                    ProfileManager.clearServers(this@MainActivity)
+                                                    ProfileManager.clearSubscriptionUrls(this@MainActivity)
+                                                    ProfileStore.clear(this@MainActivity)
+                                                    profiles.clear()
+                                                    activeProfileId = -1
+                                                    subLink = ""
+                                                    servers.clear()
+                                                    selectedServerId = -1
+                                                    loggedIn = false
+                                                    currentTab = Tab.HOME
+                                                }
+                                            },
+                                            nationalNetwork = nationalNetwork,
+                                            emergencyLink = emergencyLink,
+                                            onSaveEmergency = {
+                                                val link = servers.find { it.id == selectedServerId }?.link
+                                                    ?: active?.selectedServer?.link
+                                                if (link.isNullOrBlank() || ServerListOps.isInfoLink(link)) {
+                                                    showToast(scope, "اول یک سرور معتبر انتخاب کن")
+                                                } else {
+                                                    ProfileManager.saveEmergencyConfig(this@MainActivity, link)
+                                                    emergencyLink = link
+                                                    showToast(scope, "کانفیگ انتخابی به‌عنوان اضطراری ذخیره شد")
+                                                }
+                                            },
+                                            onShowEmergencyQr = {
+                                                if (emergencyLink.isNotBlank()) {
+                                                    shareData = ShareData("کانفیگ اضطراری (آفلاین)", emergencyLink)
+                                                }
+                                            },
+                                            onScanEmergencyQr = { startQrScan(forEmergency = true) },
+                                            onClearEmergency = {
+                                                ProfileManager.clearEmergencyConfig(this@MainActivity)
+                                                emergencyLink = ""
+                                                showToast(scope, "کانفیگ اضطراری حذف شد")
                                             },
                                             onOpenDebug = { showDebug = true }
                                         )
@@ -731,6 +782,23 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        traderConfirmAction?.let { releaseAction ->
+                            TraderConfirmDialog(
+                                colors = colors,
+                                message = traderConfirmMessage,
+                                allowBlock = traderConfirmAllowBlock,
+                                onRelease = {
+                                    traderConfirmAction = null
+                                    releaseAction()
+                                },
+                                onKeepBlocked = {
+                                    traderConfirmAction = null
+                                    blockTrader()
+                                },
+                                onDismiss = { traderConfirmAction = null }
+                            )
+                        }
+
                         toastText?.let { msg ->
                             Box(
                                 Modifier
@@ -749,6 +817,58 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntentAction(intent)
+    }
+
+    /** Notification «قطع» comes here (singleTop) so «تریدر» can confirm first. */
+    private fun handleIntentAction(intent: Intent?) {
+        if (intent?.action == SchnellVpnService.ACTION_NOTIFICATION_DISCONNECT) {
+            if (clearInternet) {
+                requestTraderDisconnect("اینترنت موقتاً مسدود بماند یا آزاد شود؟")
+            } else {
+                stopVpn()
+            }
+        }
+    }
+
+    private fun isVpnActive(): Boolean =
+        connected || connecting || VpnStatus.isConnected.value || VpnStatus.isConnecting.value ||
+            VpnStatus.killSwitchActive.value
+
+    /** «تریدر»: ask before a manual disconnect releases the internet. */
+    private fun requestTraderDisconnect(message: String = "قطع اتصال در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟") {
+        traderConfirmMessage = message
+        traderConfirmAllowBlock = true
+        traderConfirmAction = {
+            stopVpn()
+            showToast(lifecycleScope, "اتصال قطع شد — اینترنت آزاد شد")
+        }
+    }
+
+    /** «تریدر»: ask before an action that necessarily tears the tunnel down. */
+    private fun requireTraderRelease(message: String, action: () -> Unit) {
+        if (clearInternet && isVpnActive()) {
+            traderConfirmMessage = message
+            traderConfirmAllowBlock = false
+            traderConfirmAction = action
+        } else {
+            action()
+        }
+    }
+
+    private fun blockTrader() {
+        val i = Intent(this, SchnellVpnService::class.java).apply {
+            action = SchnellVpnService.ACTION_TRADER_BLOCK
+        }
+        runCatching { startService(i) }
+        connecting = false
+        VpnStatus.setConnecting(false)
+        showToast(lifecycleScope, "تریدر: اینترنت تا اتصال دوباره مسدود می‌ماند")
     }
 
     // ==================== به‌روزرسانی ====================
@@ -1008,7 +1128,13 @@ class MainActivity : ComponentActivity() {
 
     private fun switchProfile(id: Int) {
         if (id == activeProfileId) return
-        if (connected || connecting) stopVpn()
+        requireTraderRelease("تغییر پروفایل در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟") {
+            if (connected || connecting) stopVpn()
+            doSwitchProfile(id)
+        }
+    }
+
+    private fun doSwitchProfile(id: Int) {
         syncActiveProfile()
         val p = profiles.find { it.id == id } ?: return
         activeProfileId = id
@@ -1020,7 +1146,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteProfile(id: Int) {
-        if (connected || connecting) stopVpn()
+        requireTraderRelease("حذف پروفایل در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟") {
+            if (connected || connecting) stopVpn()
+            doDeleteProfile(id)
+        }
+    }
+
+    private fun doDeleteProfile(id: Int) {
         val before = profiles.size
         profiles.removeAll { it.id == id }
         if (profiles.size == before) return
@@ -1117,23 +1249,13 @@ class MainActivity : ComponentActivity() {
                         showToast(scope, "${result.size} سرور با موفقیت اضافه شد")
                     } else {
                         // هر اشتراک جدید = یک پروفایل جدید
-                        if (connected || connecting) stopVpn()
-                        val newId = (profiles.maxOfOrNull { it.id } ?: 0) + 1
-                        profiles.add(
-                            ServerProfile(
-                                id = newId,
-                                name = "پروفایل $newId",
-                                servers = numbered,
-                                selectedServerId = firstSelected,
-                                subscriptionUrls = listOf(trimmed)
-                            )
-                        )
-                        activeProfileId = newId
-                        servers.clear(); servers.addAll(numbered)
-                        selectedServerId = firstSelected
-                        persistProfiles()
-                        showAddLinkDialog = false
-                        showToast(scope, "پروفایل $newId با ${numbered.size} سرور ساخته شد")
+                        requireTraderRelease("افزودن پروفایل جدید در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟") {
+                            if (connected || connecting) stopVpn()
+                            addImportedProfile(trimmed, numbered, firstSelected)
+                            showAddLinkDialog = false
+                            showToast(scope, "پروفایل جدید با ${numbered.size} سرور ساخته شد")
+                        }
+                        return@launch
                     }
                 }
             } catch (e: Exception) {
@@ -1142,6 +1264,23 @@ class MainActivity : ComponentActivity() {
                 if (isInitialLogin) loginLoading = false else addLinkLoading = false
             }
         }
+    }
+
+    private fun addImportedProfile(trimmed: String, numbered: List<VpnServer>, firstSelected: Int) {
+        val newId = (profiles.maxOfOrNull { it.id } ?: 0) + 1
+        profiles.add(
+            ServerProfile(
+                id = newId,
+                name = "پروفایل $newId",
+                servers = numbered,
+                selectedServerId = firstSelected,
+                subscriptionUrls = listOf(trimmed)
+            )
+        )
+        activeProfileId = newId
+        servers.clear(); servers.addAll(numbered)
+        selectedServerId = firstSelected
+        persistProfiles()
     }
 
     // ==================== بروزرسانی اشتراک + پینگ + مرتب‌سازی ====================
@@ -1219,7 +1358,8 @@ class MainActivity : ComponentActivity() {
     }
 
     // ==================== اسکن QR ====================
-    private fun startQrScan() {
+    private fun startQrScan(forEmergency: Boolean = false) {
+        scanForEmergency = forEmergency
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             return
@@ -1243,7 +1383,14 @@ class MainActivity : ComponentActivity() {
         val text = raw.trim()
         if (text.isEmpty()) return
 
+        val emergencyScan = scanForEmergency
+        scanForEmergency = false
+
         if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) {
+            if (emergencyScan) {
+                showToast(scope, "برای کانفیگ اضطراری باید QR یک کانفیگ مستقیم (مثل vless://) باشد")
+                return
+            }
             importSubscription(scope, text, isInitialLogin = !loggedIn)
             return
         }
@@ -1251,6 +1398,18 @@ class MainActivity : ComponentActivity() {
         val parsed = SubscriptionFetcher.parseContent(text)
         if (parsed.isEmpty()) {
             showToast(scope, "این QR یک کانفیگ یا لینک اشتراک معتبر نیست")
+            return
+        }
+
+        if (emergencyScan) {
+            val link = parsed.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.link
+            if (link.isNullOrBlank()) {
+                showToast(scope, "این QR کانفیگ معتبری برای اضطراری ندارد")
+                return
+            }
+            ProfileManager.saveEmergencyConfig(this, link)
+            emergencyLink = link
+            showToast(scope, "کانفیگ اضطراری از QR ذخیره شد")
             return
         }
 
@@ -1339,8 +1498,12 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleConnect(scope: kotlinx.coroutines.CoroutineScope) {
         if (connected || connecting) {
-            stopVpn()
-            showToast(scope, "اتصال قطع شد")
+            if (clearInternet) {
+                requestTraderDisconnect()
+            } else {
+                stopVpn()
+                showToast(scope, "اتصال قطع شد")
+            }
         } else {
             val selectedLink = servers.find { it.id == selectedServerId }?.link
                 ?.takeUnless { ServerListOps.isInfoLink(it) }
@@ -1378,6 +1541,18 @@ class MainActivity : ComponentActivity() {
     /** اگر اتصالی در جریان است، اول کامل قطع می‌کند و بعد به سرور جدید وصل می‌شود. */
     private fun connectAfterDisconnect(scope: kotlinx.coroutines.CoroutineScope, link: String) {
         val active = VpnStatus.isConnected.value || VpnStatus.isConnecting.value || connected || connecting
+        if (active && clearInternet) {
+            // «تریدر»: سوئیچ دستی سرور بدون بستن TUN؛ در فاصله‌ی تعویض هسته، ترافیک در سیاه‌چاله می‌افتد.
+            val i = Intent(this, SchnellVpnService::class.java).apply {
+                action = SchnellVpnService.ACTION_SWITCH
+                putExtra(SchnellVpnService.EXTRA_LINK, link)
+            }
+            runCatching { startService(i) }
+            connecting = true
+            VpnStatus.setConnecting(true)
+            armConnectTimeout(scope)
+            return
+        }
         if (active) stopVpn()
         scope.launch {
             var waited = 0
@@ -1550,7 +1725,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (clearInternet) {
-            // «کلیر اینترنت»: هرگز سرور را عوض نکن؛ فقط همان سرور انتخابی.
+            // «تریدر»: هرگز سرور را عوض نکن؛ فقط همان سرور انتخابی.
             val selectedLink = servers.find { it.id == selectedServerId }?.link
                 ?.takeUnless { ServerListOps.isInfoLink(it) }
                 ?: activeProfile()?.selectedServer?.link?.takeUnless { ServerListOps.isInfoLink(it) }
@@ -1560,10 +1735,10 @@ class MainActivity : ComponentActivity() {
                 return
             }
             if (VpnStatus.isConnected.value && VpnStatus.currentServerLink.value == selectedLink) {
-                showToast(scope, "کلیر اینترنت: همین سرور متصل است")
+                showToast(scope, "تریدر: همین سرور متصل است")
                 return
             }
-            showToast(scope, "کلیر اینترنت: اتصال فقط به سرور انتخابی")
+            showToast(scope, "تریدر: اتصال فقط به سرور انتخابی")
             connectAfterDisconnect(scope, selectedLink)
             return
         }
@@ -1590,9 +1765,15 @@ class MainActivity : ComponentActivity() {
             servers.clear(); servers.addAll(sorted)
             selectedServerId = newSelected
             syncActiveProfile()
-            val best = sorted
-                .filter { it.pingMs != null && !PingTester.isLocalLink(it.link) && !ServerListOps.isInfoLink(it.link) }
-                .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
+            val alive = sorted.filter {
+                it.pingMs != null && !PingTester.isLocalLink(it.link) && !ServerListOps.isInfoLink(it.link)
+            }
+            // On the national network Mr. Network prefers a compatible exit
+            // (XHTTP/CDN/relay) whenever at least one of them answered.
+            val compatibleAlive = if (nationalNetwork) {
+                alive.filter { ServerListOps.isNationalCompatible(it.link) }
+            } else emptyList()
+            val best = (compatibleAlive.ifEmpty { alive }).minByOrNull { it.pingMs ?: Int.MAX_VALUE }
             if (best == null) {
                 if (!wasConnected) {
                     connecting = false
@@ -1801,6 +1982,7 @@ fun HomeScreen(
     isDark: Boolean,
     mrNetwork: Boolean,
     clearInternet: Boolean = false,
+    nationalNetwork: Boolean = false,
     profiles: List<ServerProfile>,
     activeProfileId: Int,
     onSwitchProfile: (Int) -> Unit,
@@ -1880,20 +2062,33 @@ fun HomeScreen(
                         )
                     )
                     Spacer(Modifier.width(6.dp))
+                    val killSwitchOn = VpnStatus.killSwitchActive.value
                     Text(
                         when {
+                            connecting && killSwitchOn -> "تریدر: اتصال مجدد… (اینترنت مسدود است)"
                             connecting -> "در حال اتصال…"
                             connected -> "متصل" + (server?.name?.let { " به $it" } ?: "")
+                            killSwitchOn -> "تریدر: اینترنت موقتاً مسدود است"
                             else -> "آماده"
                         },
-                        color = colors.textDim, fontSize = 12.sp
+                        color = if (killSwitchOn && !connected) colors.danger else colors.textDim,
+                        fontSize = 12.sp
                     )
                 }
                 if (clearInternet) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "کلیر اینترنت",
+                        if (VpnStatus.killSwitchActive.value && !connected)
+                            "🛡 تریدر — محافظت فعال (بدون نشت IP)"
+                        else "تریدر",
                         color = colors.accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                if (nationalNetwork && mrNetwork) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "🌐 شبکهٔ ملی — آقای شبکه کانفیگ‌های سازگار (XHTTP/CDN/رله) را ترجیح می‌دهد",
+                        color = colors.textDim, fontSize = 10.sp, textAlign = TextAlign.Center
                     )
                 }
             }
@@ -2541,6 +2736,9 @@ fun ServerCard(
 }
 
 fun protocolColor(label: String, colors: AppColors): Color = when {
+    label.contains("Hysteria", true) -> Color(0xFFFF9F43)
+    label.contains("XHTTP", true) || label.contains("CDN", true) -> Color(0xFF22D3EE)
+    label.contains("Reality", true) -> colors.success
     label.startsWith("VLESS", true) -> colors.accent
     label.startsWith("VMess", true) -> Color(0xFF4F8EF7)
     label.startsWith("Trojan", true) -> colors.danger
@@ -2549,6 +2747,9 @@ fun protocolColor(label: String, colors: AppColors): Color = when {
 }
 
 fun protocolShort(label: String): String = when {
+    label.contains("Hysteria", true) -> "HY2"
+    label.contains("XHTTP", true) || label.contains("CDN", true) -> "XHTTP"
+    label.contains("Reality", true) -> "REALITY"
     label.startsWith("VLESS", true) -> "VLESS"
     label.startsWith("VMess", true) -> "VMESS"
     label.startsWith("Trojan", true) -> "TROJAN"
@@ -2702,6 +2903,12 @@ fun SettingsScreen(
     onSwitchProfile: (Int) -> Unit,
     onDeleteProfile: (Int) -> Unit,
     onLogout: () -> Unit,
+    nationalNetwork: Boolean = false,
+    emergencyLink: String = "",
+    onSaveEmergency: () -> Unit = {},
+    onShowEmergencyQr: () -> Unit = {},
+    onScanEmergencyQr: () -> Unit = {},
+    onClearEmergency: () -> Unit = {},
     onOpenDebug: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2766,11 +2973,22 @@ fun SettingsScreen(
                 SettingsDivider(colors)
                 SettingRow(
                     colors,
-                    "کلیر اینترنت",
-                    "فقط به سرور انتخابی وصل می‌شود و بعد از قطعی اینترنت یا تغییر IP همان سرور را برمی‌گرداند (مناسب تریدرها)",
+                    "تریدر",
+                    "فقط به سرور انتخابی وصل می‌شود؛ اگر اتصال قطع شود اینترنت کل دستگاه را تا اتصال سالم مسدود نگه می‌دارد تا IP واقعی لو نرود",
                     clearInternet,
                     onToggleClearInternet
                 )
+                if (nationalNetwork) {
+                    SettingsDivider(colors)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("🌐 شبکهٔ ملی شناسایی شد", color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "آقای شبکه کانفیگ‌های سازگار مثل XHTTP/CDN یا رله را در اولویت قرار می‌دهد؛ اگر اتصال برقرار نشد، کانفیگ اضطراری را امتحان کن.",
+                            color = colors.textDim, fontSize = 10.5.sp
+                        )
+                    }
+                }
                 SettingsDivider(colors)
                 SettingRow(
                     colors,
@@ -2824,6 +3042,35 @@ fun SettingsScreen(
                         .clickable { onShowHotspotInfo() }
                         .padding(horizontal = 14.dp, vertical = 13.dp)
                 )
+            }
+
+            SettingsSectionLabel(colors, "کانفیگ اضطراری (آفلاین)")
+            SettingsGroup(colors) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text(
+                        "یک کانفیگ مطمئن را ذخیره کن تا بدون اینترنت هم QR آن را ببینی یا با اسکن QR ذخیره‌اش کنی.",
+                        color = colors.textDim, fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (emergencyLink.isNotBlank()) {
+                        Text("کانفیگ اضطراری ذخیره شده است ✓", color = colors.success, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton(colors, "نمایش QR (آفلاین)", onClick = onShowEmergencyQr, modifier = Modifier.weight(1f))
+                            GhostButton(colors, "حذف", onClick = onClearEmergency, modifier = Modifier.weight(1f))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GhostButton(colors, "جایگزینی با کانفیگ انتخابی", onClick = onSaveEmergency, modifier = Modifier.weight(1f))
+                            GhostButton(colors, "اسکن QR", onClick = onScanEmergencyQr, modifier = Modifier.weight(1f))
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton(colors, "ذخیره کانفیگ انتخابی", onClick = onSaveEmergency, modifier = Modifier.weight(1f))
+                            GhostButton(colors, "اسکن QR", onClick = onScanEmergencyQr, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
             }
 
             SettingsSectionLabel(colors, "بهینه‌سازی سرعت")
@@ -3292,6 +3539,65 @@ fun NoticeDialog(
                 } else {
                     PrimaryButton(colors, "باشه", onClick = onDismiss, modifier = Modifier.weight(1f))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun TraderConfirmDialog(
+    colors: AppColors,
+    message: String,
+    allowBlock: Boolean,
+    onRelease: () -> Unit,
+    onKeepBlocked: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier
+                .padding(24.dp)
+                .background(colors.surface, RoundedCornerShape(18.dp))
+                .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+                .clickable(onClick = {})
+                .padding(18.dp)
+        ) {
+            Text("🛡 تریدر", color = colors.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Text(message, color = colors.textDim, fontSize = 13.sp, lineHeight = 19.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "اگر اینترنت آزاد شود، IP واقعی دستگاه دیده می‌شود.",
+                color = colors.danger, fontSize = 11.5.sp, lineHeight = 17.sp
+            )
+            Spacer(Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(
+                    colors,
+                    if (allowBlock) "فقط قطع کن؛ اینترنت مسدود بماند" else "آزاد کردن اینترنت و ادامه",
+                    onClick = if (allowBlock) onKeepBlocked else onRelease,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (allowBlock) {
+                    GhostButton(
+                        colors,
+                        "قطع کامل و آزاد کردن اینترنت",
+                        onClick = onRelease,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                GhostButton(
+                    colors,
+                    "انصراف",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

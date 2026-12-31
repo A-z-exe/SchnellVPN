@@ -109,3 +109,13 @@ def test_direct_link_detection():
 def test_empty_input():
     assert parse_content("") == []
     assert parse_content("   \n  ") == []
+
+
+def test_xhttp_label_and_unsupported_protocol_hint():
+    from schnellvpn.core.subscription import unsupported_in_text
+
+    xhttp = f"vless://{UUID}@edge.example.com:443?type=xhttp&security=tls&host=cdn.example.com#X"
+    servers = parse_content(xhttp)
+    assert servers[0].label == "VLESS \u00b7 XHTTP/CDN"
+    assert unsupported_in_text("hy2://pw@host:443#H") == ["Hysteria2"]
+    assert unsupported_in_text(xhttp) == []

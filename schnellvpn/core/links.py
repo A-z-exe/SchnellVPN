@@ -622,3 +622,117 @@ def is_info_link(link: str) -> bool:
         if isinstance(headers, dict):
             hosts.extend(headers.get("Host") or [])
     return any(_info_host_value(h) for h in hosts if h)
+
+
+HYSTERIA_SCHEMES = (
+    "hysteria2://",
+    "hy2://",
+    "hysteria://",
+    "tuic://",
+    "wireguard://",
+    "wg://",
+)
+
+
+def is_hysteria_link(link: str) -> bool:
+    return (link or "").strip().lower().startswith(HYSTERIA_SCHEMES)
+
+
+def _outbound_hosts(outbound: dict[str, Any]) -> tuple[str, list[str]]:
+    """Return ``(endpoint_host, camouflage_hosts)`` for a parsed outbound."""
+    endpoint = ""
+    try:
+        entry = endpoint_entry(outbound) or {}
+        endpoint = str(entry.get("address") or "")
+    except LinkError:
+        pass
+    hosts: list[str] = []
+    stream = outbound.get("streamSettings") or {}
+    if not isinstance(stream, dict):
+        return endpoint, hosts
+    for key in ("tlsSettings", "realitySettings"):
+        section = stream.get(key) or {}
+        if isinstance(section, dict) and section.get("serverName"):
+            hosts.append(str(section["serverName"]))
+    ws = stream.get("wsSettings") or {}
+    if isinstance(ws, dict):
+        headers = ws.get("headers") or {}
+        if isinstance(headers, dict) and headers.get("Host"):
+            hosts.append(str(headers["Host"]))
+        if ws.get("host"):
+            hosts.append(str(ws["host"]))
+    for key in ("httpupgradeSettings", "xhttpSettings"):
+        section = stream.get(key) or {}
+        if isinstance(section, dict) and section.get("host"):
+            hosts.append(str(section["host"]))
+    http = stream.get("httpSettings") or {}
+    if isinstance(http, dict):
+        hosts.extend(str(h) for h in (http.get("host") or []))
+    grpc = stream.get("grpcSettings") or {}
+    if isinstance(grpc, dict) and grpc.get("authority"):
+        hosts.append(str(grpc["authority"]))
+    return endpoint, hosts
+
+
+def uses_cdn(link: str) -> bool:
+    """True when the link hides behind a CDN / domain-fronting host.
+
+    This covers XHTTP, WebSocket, HTTPUpgrade and gRPC transports whose
+    ``Host``/SNI differs from the dialed endpoint, plus any TLS config whose
+    SNI fronts a different domain.  Those are the exits most likely to survive
+    the national whitelist network.
+    """
+    if is_hysteria_link(link):
+        return False
+    try:
+        outbound = parse_outbound((link or "").strip())
+    except LinkError:
+        return False
+    stream = outbound.get("streamSettings") or {}
+    if not isinstance(stream, dict):
+        return False
+    network = str(stream.get("network") or "tcp")
+    endpoint, hosts = _outbound_hosts(outbound)
+    endpoint = endpoint.strip().lower().rstrip(".")
+    fronts = any(
+        host.strip().lower().rstrip(".") != endpoint and host.strip()
+        for host in hosts
+    )
+    if network in ("xhttp", "ws", "httpupgrade", "grpc"):
+        return fronts or network == "xhttp"
+    return fronts
+
+
+def protocol_kind(link: str) -> str:
+    """Coarse protocol family for the unified UI: reality/xhttp/cdn/hysteria2/other."""
+    if is_hysteria_link(link):
+        return "hysteria2"
+    try:
+        outbound = parse_outbound((link or "").strip())
+    except LinkError:
+        return "other"
+    stream = outbound.get("streamSettings") or {}
+    if not isinstance(stream, dict):
+        return "other"
+    network = str(stream.get("network") or "tcp")
+    security = str(stream.get("security") or "none")
+    if network == "xhttp" or uses_cdn(link):
+        return "xhttp"
+    if security == "reality":
+        return "reality"
+    return "other"
+
+
+def national_compatible(link: str) -> bool:
+    """Whether an exit is a good fit on the national whitelist network.
+
+    XHTTP/CDN/domain-fronted transports are preferred; relay-capable TLS links
+    are a normal fallback, so this only ranks compatible exits first.
+    """
+    if is_hysteria_link(link):
+        return False
+    try:
+        parse_outbound((link or "").strip())
+    except LinkError:
+        return False
+    return uses_cdn(link)

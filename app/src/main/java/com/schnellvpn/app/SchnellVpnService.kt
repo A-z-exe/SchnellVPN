@@ -28,6 +28,12 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     companion object {
         const val ACTION_CONNECT = "com.schnellvpn.app.CONNECT"
         const val ACTION_DISCONNECT = "com.schnellvpn.app.DISCONNECT"
+        /** «تریدر»: هسته را می‌خواباند ولی TUN را باز نگه می‌دارد تا اینترنت مسدود بماند. */
+        const val ACTION_TRADER_BLOCK = "com.schnellvpn.app.TRADER_BLOCK"
+        /** «تریدر»: جابه‌جایی دستی سرور بدون بستن TUN (بدون پنجره‌ی نشت IP). */
+        const val ACTION_SWITCH = "com.schnellvpn.app.SWITCH"
+        /** Tap on notification «قطع»: opens the app so «تریدر» can ask before releasing internet. */
+        const val ACTION_NOTIFICATION_DISCONNECT = "com.schnellvpn.app.NOTIFICATION_DISCONNECT"
         const val EXTRA_LINK = "extra_link"
 
         private const val TAG = "SchnellVPN"
@@ -74,6 +80,9 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
     private val isConnecting = AtomicBoolean(false)
     private val disconnectRequested = AtomicBoolean(false)
     private val isCleaning = AtomicBoolean(false)
+    /** «تریدر»: کاربر خواسته اینترنت موقتاً مسدود بماند (TUN باز، هسته خاموش). */
+    @Volatile
+    private var traderBlockRequested = false
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -90,7 +99,13 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 ProfileManager.loadDisconnectOnLock(this@SchnellVpnService)
             ) {
                 Log.d(TAG, "Screen off → disconnect")
-                stopVpn()
+                if (ProfileManager.loadClearInternet(this@SchnellVpnService)) {
+                    // «تریدر»: با خاموش شدن صفحه اینترنت آزاد نشود؛ TUN به‌صورت سیاه‌چاله می‌ماند
+                    // تا کاربر خودش دوباره وصل کند.
+                    blockTrader("🔒 تریدر: با خاموش شدن صفحه اینترنت موقتاً مسدود شد")
+                } else {
+                    stopVpn()
+                }
             }
         }
     }
@@ -165,6 +180,13 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 }
             }
             ACTION_DISCONNECT -> stopVpn()
+            ACTION_TRADER_BLOCK -> blockTrader("🛡 تریدر: اینترنت موقتاً مسدود است — برای اتصال دوباره، «اتصال» را بزن")
+            ACTION_SWITCH -> {
+                val link = intent.getStringExtra(EXTRA_LINK)
+                if (!link.isNullOrEmpty() && !ServerListOps.isInfoLink(link)) {
+                    switchTraderLink(link)
+                }
+            }
             else -> if (!isConnected.get() && !isConnecting.get()) stopSelf()
         }
         return START_NOT_STICKY
@@ -199,6 +221,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
             return
         }
         disconnectRequested.set(false)
+        traderBlockRequested = false
         currentLink = link
         VpnStatus.setCurrentServerLink(link)
         VpnStatus.setConnecting(true)
@@ -242,34 +265,10 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 }
 
                 // 3. TUN interface.
-                // IMPORTANT: exclude this app from the VPN. Xray's outbound sockets live in this
-                // process; without this they would be routed back into the TUN (routing loop).
-                val tun = withContext(Dispatchers.Main) {
-                    val builder = Builder()
-                        .setSession("SchnellVPN")
-                        .setMtu(TUN_MTU)
-                        .addAddress(TUN_IPV4, 32)
-                        .addRoute("0.0.0.0", 0)
-                        .addDnsServer("1.1.1.1")
-                        .addDnsServer("8.8.8.8")
-
-                    // خود اپ از VPN مستثنی می‌شود تا routing loop نشود
-                    try {
-                        builder.addDisallowedApplication(packageName)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "addDisallowedApplication(self) failed: ${e.message}")
-                    }
-                    // اپ‌های انتخابی کاربر (split tunneling) هم از VPN عبور نمی‌کنند
-                    for (pkg in ProfileManager.loadExcludedPackages(this@SchnellVpnService)) {
-                        if (pkg == packageName) continue
-                        try {
-                            builder.addDisallowedApplication(pkg)
-                        } catch (e: Exception) {
-                            Log.w(TAG, "exclude $pkg failed: ${e.message}")
-                        }
-                    }
-                    builder.establish()
-                } ?: throw IllegalStateException("ساخت TUN ناموفق بود — مجوز VPN داده نشده")
+                // «تریدر» (kill switch): reuse the existing TUN so retries/reconnects never
+                // open a leak window where the real IP is exposed.
+                val tun = tunPfd ?: establishTun()
+                ?: throw IllegalStateException("ساخت TUN ناموفق بود — مجوز VPN داده نشده")
                 tunPfd = tun // keep a reference immediately so cleanup can always close it
 
                 // 4. Xray-core + 5. hev-socks5-tunnel: start both, then verify real data flow.
@@ -285,6 +284,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 VpnStatus.setTunnelLatency(tunnelMs.toInt())
                 VpnStatus.setConnecting(false)
                 VpnStatus.setConnected(true)
+                VpnStatus.setKillSwitchActive(false)
                 VpnStatus.setConnectStartMillis(System.currentTimeMillis())
                 currentLink?.let { failoverTried.add(it) }
                 withContext(Dispatchers.Main) { updateNotification("🟢 متصل شدید", true) }
@@ -296,7 +296,11 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
 
             } catch (e: CancellationException) {
                 Log.i(TAG, "قطع حین اتصال")
-                cleanupResources()
+                if (traderBlockRequested && ProfileManager.loadClearInternet(this@SchnellVpnService)) {
+                    retainKillSwitch()
+                } else {
+                    cleanupResources()
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "VPN error: ${e.message}", e)
                 val clear = ProfileManager.loadClearInternet(this@SchnellVpnService)
@@ -304,19 +308,25 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 if (!disconnectRequested.get() && (clear || mr)) {
                     val failedLink = link
                     val next = if (mr) advanceToNextFailover(failedLink) else null
-                    releaseResources()
+                    if (clear) {
+                        // «تریدر» kill switch: keep the TUN open as a black hole and only stop
+                        // the core/relay. The real IP is never exposed while retrying.
+                        retainKillSwitch()
+                    } else {
+                        releaseResources()
+                    }
                     isConnected.set(false)
                     VpnStatus.setConnected(false)
                     VpnStatus.setDataFlowing(false)
                     VpnStatus.setTunnelLatency(0)
                     when {
                         clear -> {
-                            // «کلیر اینترنت»: never switch; wait for internet and retry the same server.
+                            // «تریدر»: never switch; wait for internet and retry the same server.
                             VpnStatus.setConnecting(false)
                             VpnStatus.setCurrentServerLink(failedLink)
                             currentLink = failedLink
-                            Log.w(TAG, "Clear-internet connect failed; retrying same server")
-                            updateNotification("🔁 کلیر اینترنت: تلاش مجدد برای همان سرور…", true)
+                            Log.w(TAG, "Trader connect failed; kill switch retained; retrying same server")
+                            updateNotification("🔁 تریدر: تلاش مجدد برای همان سرور…", true)
                             scheduleClearRetry(failedLink)
                         }
                         next != null -> {
@@ -338,8 +348,12 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                     }
                 } else {
                     VpnStatus.setConnecting(false)
-                    VpnStatus.setLastError(e.message ?: "Unknown error")
-                    cleanupResources()
+                    if (traderBlockRequested && clear) {
+                        retainKillSwitch()
+                    } else {
+                        VpnStatus.setLastError(e.message ?: "Unknown error")
+                        cleanupResources()
+                    }
                 }
             } finally {
                 isConnecting.set(false)
@@ -402,9 +416,9 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         }
     }
 
-    /** Tear down the dead tunnel and reconnect exactly [link] (clear-internet lock). */
-    private fun reconnectSameLink(link: String, notice: String) {
-        releaseResources()
+    /** Tear down the dead tunnel and reconnect exactly [link] («تریدر» lock, TUN kept). */
+    private suspend fun reconnectSameLink(link: String, notice: String) {
+        retainKillSwitch()
         isConnected.set(false)
         isConnecting.set(false)
         VpnStatus.setConnected(false)
@@ -415,12 +429,63 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         currentLink = link
         failoverTried.clear()
         failoverTried.add(link)
-        Log.w(TAG, "Clear-internet reconnecting same link")
+        Log.w(TAG, "Trader reconnecting same link; kill switch retained")
         updateNotification(notice, true)
         serviceScope.launch {
             delay(200)
             startVpn(link)
         }
+    }
+
+    /**
+     * «تریدر» kill switch: stop the core/relay and counters, but keep the TUN open.
+     * All system traffic keeps flowing into the (now dead) TUN and is dropped, so the
+     * real IP cannot leak while we wait for / retry the same server.
+     */
+    private suspend fun retainKillSwitch() {
+        statsJob?.cancel(); statsJob = null
+        healthJob?.cancel(); healthJob = null
+        stopCoreAndHev()
+        if (tunPfd == null) {
+            tunPfd = establishTun()
+        }
+        VpnStatus.setKillSwitchActive(tunPfd != null)
+    }
+
+    /** Build (or rebuild) the TUN interface. In «تریدر» mode IPv6 is routed into the
+     *  same black hole so it can never bypass the kill switch. */
+    private suspend fun establishTun(): ParcelFileDescriptor? = withContext(Dispatchers.Main) {
+        val builder = Builder()
+            .setSession("SchnellVPN")
+            .setMtu(TUN_MTU)
+            .addAddress(TUN_IPV4, 32)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer("1.1.1.1")
+            .addDnsServer("8.8.8.8")
+        if (ProfileManager.loadClearInternet(this@SchnellVpnService)) {
+            try {
+                builder.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128)
+                builder.addRoute("::", 0)
+            } catch (e: Exception) {
+                Log.w(TAG, "IPv6 black-hole route failed: ${e.message}")
+            }
+        }
+        // خود اپ از VPN مستثنی می‌شود تا routing loop نشود
+        try {
+            builder.addDisallowedApplication(packageName)
+        } catch (e: Exception) {
+            Log.e(TAG, "addDisallowedApplication(self) failed: ${e.message}")
+        }
+        // اپ‌های انتخابی کاربر (split tunneling) هم از VPN عبور نمی‌کنند
+        for (pkg in ProfileManager.loadExcludedPackages(this@SchnellVpnService)) {
+            if (pkg == packageName) continue
+            try {
+                builder.addDisallowedApplication(pkg)
+            } catch (e: Exception) {
+                Log.w(TAG, "exclude $pkg failed: ${e.message}")
+            }
+        }
+        builder.establish()
     }
 
     /**
@@ -512,6 +577,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
 
     private fun stopVpn() {
         disconnectRequested.set(true)
+        traderBlockRequested = false
         cancelClearJobs()
         // حتی اگر اتصال در جریان باشد، فوراً متوقفش کن تا کاربر روی «قطع» گیر نکند.
         connectJob?.cancel()
@@ -530,6 +596,61 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         coreController = null
         try { tunPfd?.close() } catch (e: Exception) { Log.w(TAG, "TUN close: ${e.message}") }
         tunPfd = null
+        traderBlockRequested = false
+        VpnStatus.setKillSwitchActive(false)
+    }
+
+    /**
+     * «تریدر» manual choice / lock: stop the core but keep the TUN as a black hole
+     * (internet stays blocked) until the user connects again.
+     */
+    private fun blockTrader(notice: String) {
+        disconnectRequested.set(true)
+        traderBlockRequested = true
+        cancelClearJobs()
+        val previous = connectJob
+        isConnecting.set(false)
+        connectJob = serviceScope.launch {
+            // Wait for the old connect job to finish its own cancellation cleanup before
+            // touching the TUN, so two cleanup paths can never create duplicate TUNs.
+            previous?.cancelAndJoin()
+            retainKillSwitch()
+            isConnected.set(false)
+            VpnStatus.setConnected(false)
+            VpnStatus.setConnecting(false)
+            VpnStatus.setDataFlowing(false)
+            VpnStatus.setTunnelLatency(0)
+            if (tunPfd != null) {
+                updateNotification(notice, true)
+            } else {
+                traderBlockRequested = false
+                cleanupResources()
+            }
+        }
+    }
+
+    /** «تریدر»: switch to a manually chosen link without ever closing the TUN. */
+    private fun switchTraderLink(link: String) {
+        disconnectRequested.set(false)
+        traderBlockRequested = true
+        cancelClearJobs()
+        val previous = connectJob
+        isConnecting.set(false)
+        failoverTried.clear()
+        connectJob = serviceScope.launch {
+            previous?.cancelAndJoin()
+            retainKillSwitch()
+            isConnected.set(false)
+            VpnStatus.setConnected(false)
+            VpnStatus.setDataFlowing(false)
+            VpnStatus.setTunnelLatency(0)
+            VpnStatus.setConnecting(true)
+            VpnStatus.setCurrentServerLink(link)
+            currentLink = link
+            updateNotification("⏳ سوئیچ به سرور جدید…", true)
+            delay(150)
+            startVpn(link)
+        }
     }
 
     private suspend fun cleanupResources() {
@@ -609,7 +730,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                             RecoveryAction.RECONNECT_SAME -> {
                                 if (link != null) {
                                     mrNotice("اتصال افتاد؛ دوباره به همان سرور وصل می‌شوم")
-                                    reconnectSameLink(link, "🔁 کلیر اینترنت: اتصال مجدد به همان سرور…")
+                                    reconnectSameLink(link, "🔁 تریدر: اتصال مجدد به همان سرور…")
                                 } else {
                                     cleanupResources()
                                 }
@@ -617,7 +738,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                             }
                             RecoveryAction.WAIT_FOR_NETWORK -> {
                                 if (link != null) {
-                                    releaseResources()
+                                    retainKillSwitch()
                                     isConnected.set(false)
                                     isConnecting.set(false)
                                     VpnStatus.setConnected(false)
@@ -650,7 +771,8 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         val profiles = ProfileStore.load(this)
         val activeId = ProfileStore.loadActiveId(this)
         val profile = profiles.find { it.id == activeId } ?: return null
-        val next = ServerListOps.nextFailover(profile.servers, oldLink, failoverTried) ?: return null
+        val preferCompatible = ProfileManager.loadMrNetwork(this) && NetworkUtils.lastMode == "national"
+        val next = ServerListOps.nextFailover(profile.servers, oldLink, failoverTried, preferCompatible) ?: return null
         failoverTried.add(oldLink)
         failoverTried.add(next.link)
         ProfileStore.save(
@@ -671,6 +793,7 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         Log.d(TAG, "Failover → ${next.name}")
 
         releaseResources()
+        VpnStatus.setKillSwitchActive(false)
         isConnected.set(false)
         isConnecting.set(false)
         VpnStatus.setConnected(false)
@@ -835,9 +958,14 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
             Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val disconnectPi = PendingIntent.getService(
+        // «تریدر» needs a confirmation before releasing internet, and a Service cannot show
+        // a dialog — route the action through MainActivity (singleTop → onNewIntent).
+        val disconnectPi = PendingIntent.getActivity(
             this, 1,
-            Intent(this, SchnellVpnService::class.java).apply { action = ACTION_DISCONNECT },
+            Intent(this, MainActivity::class.java).apply {
+                action = ACTION_NOTIFICATION_DISCONNECT
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)

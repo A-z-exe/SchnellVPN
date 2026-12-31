@@ -12,7 +12,9 @@ SchnellVPN ist ein kostenloser, quelloffener VPN-Client auf Basis von Xray-core.
 Funktionen:
 • Echte Verbindungsprüfung — „Verbunden“ erscheint erst nach einer erfolgreichen Anfrage durch den Tunnel
 • Mr. Network (🧑‍💻) — die einzige Smart-Option (standardmäßig aktiv): misst alle Server und verbindet den schnellsten; bei einem Abbruch wird automatisch auf den besten Ersatzserver umgeschaltet und gemeldet
-• Klar-Internet — wenn Herr Netzwerk aus ist: verbindet nur mit dem selbst gewählten Server, wechselt nie automatisch und verbindet nach einem Internetabbruch oder IP-Wechsel nur denselben Server erneut
+• Trader — wenn Herr Netzwerk aus ist: verbindet nur mit dem selbst gewählten Server, wechselt nie automatisch und verbindet nach einem Internetabbruch oder IP-Wechsel nur denselben Server erneut; der eingebaute Kill Switch hält das Internet blockiert, bis sich die Konfiguration wieder verbindet
+• Erkennung des nationalen Netzes — zeigt Status und Hinweise; Herr Netzwerk bevorzugt bei Bedarf kompatible Konfigurationen (XHTTP/CDN, Relay/Domain-Fronting)
+• Offline-Notfallkonfiguration mit QR — eine vertrauenswürdige Konfiguration speichern und ihren QR-Code auch ohne Internet anzeigen
 • Mehrere unabhängige Profile mit eigenen Servern
 • Split Tunneling — Apps wählen, die das VPN umgehen
 • Hotspot-Freigabe über einen lokalen Proxy (ohne Root)
@@ -24,6 +26,13 @@ Datenschutz:
 Kein Konto, keine E-Mail, keine Werbung, kein Analytics. Die App sammelt keine Surfhistorie, DNS-Abfragen oder Tunnel-Daten. Jede Installation sendet eine zufällige Installations-ID, Plattform, Version und Sprache an den Hinweis-Server des Projekts; ist er nicht erreichbar, funktioniert die App normal weiter. Vollständige Richtlinie: https://a-z-exe.github.io/SchnellVPN/privacy.html
 
 SchnellVPN ist Open Source unter der MIT-Lizenz. Die Play-Version aktualisiert sich über Google Play und verkauft keine Abos innerhalb der App.
+
+## Neuerungen (1.8.6)
+• „Klare Internetverbindung“ heißt jetzt „Trader“, mit Kill Switch: Fällt das Protokoll aus, bleibt das Internet blockiert, bis sich die Konfiguration wieder verbindet, damit die echte IP nie offenliegt
+• Automatische Erkennung des nationalen Netzes mit Status und Hinweisen; Herr Netzwerk bevorzugt kompatible Konfigurationen (XHTTP/CDN, Relay/Domain-Fronting)
+• Offline-Notfallkonfiguration: eine vertrauenswürdige Konfiguration speichern, ihren QR-Code ohne Internet anzeigen oder per QR importieren
+• Einheitliche Protokollansicht für Reality, XHTTP/CDN und Hysteria2; automatische Protokollauswahl nur in Herr Netzwerk
+• Beibehalten: Geschwindigkeitstest, Moment-Animationen und nahezu null CPU/Akku im Leerlauf
 
 ## Neuerungen (1.8.5)
 • Smart Connect vollständig in Mr. Network zusammengeführt: eine Option (standardmäßig aktiv) misst alle Server und verbindet den schnellsten; bei einem Abbruch wird automatisch auf den besten Ersatzserver umgeschaltet und gemeldet. Nutzer mit aktiver Smart Connect behalten dasselbe Verhalten

@@ -3,8 +3,9 @@ package com.schnellvpn.app
 /**
  * Pure decision table for connection recovery (JVM-testable).
  *
- * - «کلیر اینترنت»: never switch servers. Reconnect only the manually chosen
+ * - «تریدر»: never switch servers. Reconnect only the manually chosen
  *   link; while the phone has no internet, wait for it to come back.
+ *   The TUN stays open as a black hole so the real IP never leaks meanwhile.
  * - «آقای شبکه»: try the next candidate server (failover).
  * - Both off: stop and report the error.
  */

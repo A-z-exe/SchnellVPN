@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 
 from ..core import billing
 from ..core.billing import CheckoutResult, OrderStatus, Plan
-from ..core.links import LinkError, parse_outbound
+from ..core.links import LinkError, is_info_link, parse_outbound
 from ..core.models import VpnServer
 from ..core.runner import app_data_dir, find_binary
 from .i18n import LANGS, t
@@ -225,10 +225,13 @@ class SettingsDialog(BaseDialog):
         parent: Optional[QWidget] = None,
         version: str = "",
         on_check_updates: Optional[Callable[[], None]] = None,
+        selected_link: str = "",
     ):
         super().__init__(lang, parent)
         self.settings = dict(settings)
         self.version = version
+        self.selected_link = (selected_link or "").strip()
+        self.emergency_link = str(self.settings.get("emergency_link", "") or "").strip()
         self.setWindowTitle(self.tr_("settings"))
         self.setMinimumWidth(500)
 
@@ -285,6 +288,9 @@ class SettingsDialog(BaseDialog):
         self.always_on.setChecked(bool(settings.get("always_on", True)))
         self.mr_network = QCheckBox(self.tr_("mr_network_setting"))
         self.mr_network.setChecked(bool(settings.get("mr_network", True)))
+        self.trader = QCheckBox(self.tr_("trader_setting"))
+        self.trader.setChecked(bool(settings.get("trader", False)))
+        self.trader.setToolTip(self.tr_("trader_hint"))
 
         form.addRow(self.tr_("language"), self.language)
         form.addRow(self.tr_("theme"), self.theme)
@@ -296,8 +302,10 @@ class SettingsDialog(BaseDialog):
         form.addRow("", self.smart_connect)
         form.addRow("", self.always_on)
         form.addRow("", self.mr_network)
+        form.addRow("", self.trader)
         layout.addLayout(form)
         self._sync_proxy_enable()
+        layout.addWidget(self._build_emergency())
 
         binary = find_binary()
         engine_caption = QLabel(f"{self.tr_('engine')}:")
@@ -326,6 +334,93 @@ class SettingsDialog(BaseDialog):
         layout.addLayout(folder_row)
         layout.addStretch(1)
         return page
+
+    @staticmethod
+    def _valid_emergency(link: str) -> bool:
+        clean = (link or "").strip()
+        if not clean or clean.lower().startswith(("http://", "https://")):
+            return False
+        if is_info_link(clean):
+            return False
+        try:
+            parse_outbound(clean)
+        except LinkError:
+            return False
+        return True
+
+    def _build_emergency(self) -> QWidget:
+        box = QWidget()
+        layout = QVBoxLayout(box)
+        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setSpacing(6)
+
+        title = QLabel(self.tr_("emergency_section"))
+        title.setStyleSheet("font-weight: 600;")
+        layout.addWidget(title)
+
+        hint = QLabel(self.tr_("emergency_hint"))
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: #9A9AD0; font-size: 11px;")
+        layout.addWidget(hint)
+
+        self.emergency_edit = QLineEdit(self.emergency_link)
+        self.emergency_edit.setLayoutDirection(Qt.LeftToRight)
+        self.emergency_edit.setPlaceholderText("vless://...")
+        self.emergency_edit.textChanged.connect(self._sync_emergency_status)
+        layout.addWidget(self.emergency_edit)
+
+        self.emergency_status = QLabel("")
+        self.emergency_status.setStyleSheet("font-size: 11px;")
+        layout.addWidget(self.emergency_status)
+
+        row = QHBoxLayout()
+        save_selected = QPushButton(self.tr_("emergency_save_selected"))
+        save_selected.clicked.connect(self._save_selected_emergency)
+        row.addWidget(save_selected)
+        show_qr = QPushButton(self.tr_("emergency_show_qr"))
+        show_qr.clicked.connect(self._show_emergency_qr)
+        row.addWidget(show_qr)
+        clear = QPushButton(self.tr_("emergency_clear"))
+        clear.clicked.connect(self.emergency_edit.clear)
+        row.addWidget(clear)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self._sync_emergency_status()
+        return box
+
+    def _sync_emergency_status(self, _text: str = "") -> None:
+        valid = self._valid_emergency(self.emergency_edit.text())
+        if valid:
+            self.emergency_status.setText(self.tr_("emergency_saved"))
+            self.emergency_status.setStyleSheet("color: #34D399; font-size: 11px;")
+        else:
+            self.emergency_status.setText(
+                self.tr_("emergency_empty")
+                if not self.emergency_edit.text().strip()
+                else self.tr_("emergency_invalid")
+            )
+            self.emergency_status.setStyleSheet("color: #9A9AD0; font-size: 11px;")
+
+    def _save_selected_emergency(self) -> None:
+        if not self._valid_emergency(self.selected_link):
+            self.emergency_status.setText(self.tr_("emergency_invalid"))
+            self.emergency_status.setStyleSheet("color: #F87171; font-size: 11px;")
+            return
+        self.emergency_edit.setText(self.selected_link)
+
+    def _show_emergency_qr(self) -> None:
+        link = self.emergency_edit.text().strip()
+        if not self._valid_emergency(link):
+            self.emergency_status.setText(self.tr_("emergency_need_link"))
+            self.emergency_status.setStyleSheet("color: #F87171; font-size: 11px;")
+            return
+        ShareDialog(
+            self.lang,
+            link,
+            copied_key="share_copied",
+            parent=self,
+            title=self.tr_("emergency_qr_title"),
+        ).exec()
 
     def _build_about(
         self, on_check_updates: Optional[Callable[[], None]]
@@ -408,6 +503,8 @@ class SettingsDialog(BaseDialog):
             "smart_connect": self.smart_connect.isChecked(),
             "always_on": self.always_on.isChecked(),
             "mr_network": self.mr_network.isChecked(),
+            "trader": self.trader.isChecked(),
+            "emergency_link": self.emergency_edit.text().strip(),
         }
 
 
@@ -599,9 +696,10 @@ class ShareDialog(BaseDialog):
         text: str,
         copied_key: str = "copied",
         parent: Optional[QWidget] = None,
+        title: str = "",
     ):
         super().__init__(lang, parent)
-        self.setWindowTitle(self.tr_("share"))
+        self.setWindowTitle(title or self.tr_("share"))
         self.setMinimumWidth(360)
 
         layout = QVBoxLayout(self)

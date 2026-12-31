@@ -274,6 +274,12 @@ class ServerItemDelegate(QStyledItemDelegate):
 
     def _protocol_tint(self, label: str) -> QColor:
         low = (label or "").lower()
+        if "hysteria" in low:
+            return QColor("#FF9F43")
+        if "xhttp" in low or "cdn" in low:
+            return QColor("#22D3EE")
+        if "reality" in low:
+            return QColor("#22C55E")
         if low.startswith("trojan"):
             return QColor("#F87171")
         if low.startswith("shadowsocks") or low.startswith("ss"):

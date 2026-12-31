@@ -36,6 +36,21 @@ def _contains_known_scheme(text: str) -> bool:
     return any(_starts_with_known_scheme(line) for line in text.splitlines())
 
 
+def unsupported_in_text(raw_input: str) -> list[str]:
+    """Share-link protocols the bundled Xray core cannot dial."""
+    lower = (raw_input or "").lower()
+    found: list[str] = []
+    if "hysteria2://" in lower or "hy2://" in lower:
+        found.append("Hysteria2")
+    if "hysteria://" in lower:
+        found.append("Hysteria")
+    if "tuic://" in lower:
+        found.append("TUIC")
+    if "wireguard://" in lower or "warp://" in lower:
+        found.append("WireGuard")
+    return found
+
+
 def parse_content(raw_input: str) -> list[VpnServer]:
     raw = (raw_input or "").lstrip("\ufeff").strip()
     if not raw:
@@ -149,14 +164,14 @@ def _label_of(outbound: dict[str, Any]) -> str:
     security = str(stream.get("security") or "none")
     protocol = str(outbound.get("protocol") or "")
     if protocol == "vless":
+        if network == "xhttp":
+            return "VLESS \u00b7 XHTTP/CDN"
         if security == "reality":
             return "VLESS \u00b7 Reality"
         if network == "ws":
             return "VLESS \u00b7 WS"
         if network == "grpc":
             return "VLESS \u00b7 gRPC"
-        if network == "xhttp":
-            return "VLESS \u00b7 XHTTP"
         return "VLESS"
     if protocol == "vmess":
         return "VMess"

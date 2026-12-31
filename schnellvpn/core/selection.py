@@ -12,7 +12,7 @@ sorts separately and keeps those informational rows at the top.
 
 from __future__ import annotations
 
-from typing import Iterable, Mapping, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 from .models import VpnServer
 
@@ -33,8 +33,14 @@ def rank_servers(
     pings: Mapping[int, Optional[int]],
     delays: Mapping[int, Optional[int]],
     exclude: Optional[set] = None,
+    prefer: Optional[Callable[[VpnServer], bool]] = None,
 ) -> list[VpnServer]:
-    """Best first; servers in `exclude` (already failed) are left out."""
+    """Best first; servers in `exclude` (already failed) are left out.
+
+    ``prefer`` lets Mr. Network put compatible exits (relay / domain fronting
+    / CDN transports) ahead of the rest when the national whitelist network is
+    detected.  It only reorders; it never drops a server.
+    """
     skipped = exclude or set()
     candidates = [
         s for s in servers if s.link and s.id not in skipped and not s.is_info
@@ -43,6 +49,7 @@ def rank_servers(
     def key(server: VpnServer):
         score = server_score(server, pings, delays)
         return (
+            0 if (prefer is not None and prefer(server)) else (1 if prefer is not None else 0),
             score is None,
             score if score is not None else 0,
             server.name.lower(),

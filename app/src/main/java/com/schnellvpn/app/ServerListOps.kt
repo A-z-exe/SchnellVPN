@@ -191,9 +191,10 @@ object ServerListOps {
     fun nextFailover(
         servers: List<VpnServer>,
         currentLink: String,
-        tried: Set<String>
+        tried: Set<String>,
+        preferCompatible: Boolean = false
     ): VpnServer? {
-        return servers
+        val candidates = servers
             .filter {
                 it.link.isNotBlank() &&
                     it.link != currentLink &&
@@ -202,6 +203,70 @@ object ServerListOps {
                     !isInfoLink(it.link)
             }
             .sortedBy { it.pingMs ?: Int.MAX_VALUE }
-            .firstOrNull()
+        return if (preferCompatible) preferCompatible(candidates).firstOrNull() else candidates.firstOrNull()
+    }
+
+    /**
+     * Whether an exit is a good fit on the national whitelist network:
+     * XHTTP, or a WebSocket/HTTPUpgrade/gRPC/TLS link fronted through a CDN or
+     * a different SNI/Host. These are the exits most likely to pass.
+     */
+    fun isNationalCompatible(link: String): Boolean = try {
+        if (isHysteriaLink(link)) {
+            false
+        } else {
+            val outbound = XrayConfigBuilder.parseOutbound(link)
+            val ss = outbound.optJSONObject("streamSettings")
+            if (ss == null) {
+                false
+            } else {
+                val network = ss.optString("network", "tcp").lowercase()
+                val endpoint = XrayConfigBuilder.endpointOf(link)?.first.orEmpty()
+                val hosts = ArrayList<String>()
+                for (key in listOf("tlsSettings", "realitySettings")) {
+                    ss.optJSONObject(key)?.optString("serverName")
+                        ?.takeIf { it.isNotBlank() }?.let { hosts.add(it) }
+                }
+                val ws = ss.optJSONObject("wsSettings")
+                if (ws != null) {
+                    ws.optJSONObject("headers")?.opt("Host")?.let { collectHosts(it, hosts) }
+                    ws.opt("host")?.let { collectHosts(it, hosts) }
+                }
+                for (key in listOf("httpupgradeSettings", "xhttpSettings")) {
+                    ss.optJSONObject(key)?.opt("host")?.let { collectHosts(it, hosts) }
+                }
+                ss.optJSONObject("httpSettings")?.opt("host")?.let { collectHosts(it, hosts) }
+                ss.optJSONObject("grpcSettings")?.optString("authority")
+                    ?.takeIf { it.isNotBlank() }?.let { hosts.add(it) }
+                val ep = endpoint.trim().trimEnd('.').lowercase()
+                val fronted = hosts.any { h ->
+                    h.split(',').any { part ->
+                        val v = part.trim().trimEnd('.').lowercase()
+                        v.isNotEmpty() && v != ep
+                    }
+                }
+                network == "xhttp" || fronted
+            }
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    fun isHysteriaLink(link: String): Boolean {
+        val l = link.trim().lowercase()
+        return l.startsWith("hysteria2://") || l.startsWith("hy2://") ||
+            l.startsWith("hysteria://") || l.startsWith("tuic://") ||
+            l.startsWith("wireguard://") || l.startsWith("wg://")
+    }
+
+    /** Stable reorder: national-compatible exits first, preserving order inside each group. */
+    fun preferCompatible(servers: List<VpnServer>): List<VpnServer> {
+        val compatible = ArrayList<VpnServer>(servers.size)
+        val rest = ArrayList<VpnServer>(servers.size)
+        for (server in servers) {
+            if (isNationalCompatible(server.link)) compatible.add(server) else rest.add(server)
+        }
+        compatible.addAll(rest)
+        return compatible
     }
 }

@@ -12,7 +12,9 @@ SchnellVPN is a free, open-source VPN client powered by Xray-core. It supports V
 Features:
 • Real connection check — “Connected” only appears after a real request succeeds through the tunnel
 • Mr. Network (🧑‍💻) — the single smart option (on by default): measures every server and joins the fastest; on a drop it automatically fails over to the best replacement and notifies you
-• Clear Internet — when Mr. Network is off: connect only to your chosen server, never switch automatically, and after an internet drop or IP change reconnect only to that same server
+• Trader — when Mr. Network is off: connect only to your chosen server, never switch automatically, and after an internet drop or IP change reconnect only to that same server; the built-in kill switch keeps the internet blocked until the config reconnects
+• National network detection — shows status and guidance; Mr. Network prefers compatible configs (XHTTP/CDN, relay/domain fronting) when needed
+• Offline emergency config with QR — save a trusted config and show its QR even without internet
 • Multiple independent profiles, each with its own servers
 • Split tunneling — choose apps that bypass the VPN
 • Hotspot sharing via a local proxy (no root)
@@ -24,6 +26,13 @@ Privacy:
 No account, no email, no ads, no analytics. The app does not collect browsing history, DNS queries or tunnel traffic. Each install sends a random installation ID, platform, app version and language to the project's notice server so it can receive announcements; the app works normally if the server is unreachable. Read the full policy at https://a-z-exe.github.io/SchnellVPN/privacy.html
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
+
+## What's new (1.8.6)
+• “Clear Internet” is now “Trader”, with a kill switch: if the protocol fails, internet stays blocked until the config reconnects so your real IP is never exposed
+• Automatic national-network detection with status and guidance; Mr. Network prefers compatible configs (XHTTP/CDN, relay/domain fronting)
+• Offline emergency config: save a trusted config, show its QR without internet, or import it by QR
+• Unified protocol view for Reality, XHTTP/CDN and Hysteria2; automatic protocol selection only in Mr. Network
+• Kept: Speed Test, moment-only animations and near-zero idle CPU/battery
 
 ## What's new (1.8.5)
 • Smart Connect fully merged into Mr. Network: one option (on by default) that measures every server and joins the fastest; on a drop it automatically fails over to the best alternative and notifies you. Users who had Smart Connect on keep the same behavior

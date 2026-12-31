@@ -2,6 +2,47 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-8-6-2026",
+      "level": "info",
+      "platforms": [
+        "android"
+      ],
+      "min_version": "1.7.8",
+      "max_version": "1.8.5",
+      "update": true,
+      "title": {
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۸.۶",
+        "en": "Update to version 1.8.6",
+        "de": "Update auf Version 1.8.6"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۸.۶ «کلیر اینترنت» را به «تریدر» با کیل‌سوئیچ تغییر می‌دهد تا در قطعی، اینترنت تا اتصال دوباره بسته بماند؛ «نت ملی» را خودکار تشخیص می‌دهد و در «آقای شبکه» کانفیگ‌های سازگار را ترجیح می‌دهد؛ کانفیگ اضطراری آفلاین با QR، نمای یکپارچهٔ پروتکل‌ها و پشتیبانی اختیاری از رله/فرانتینگ را هم اضافه می‌کند.",
+        "en": "Version 1.8.6 renames Clear Internet to Trader with a kill switch that keeps the internet blocked on drops until the config reconnects, auto-detects the national network and lets Mr. Network prefer compatible configs, and adds an offline emergency config with QR, a unified protocol view, and optional relay/domain fronting.",
+        "de": "Version 1.8.6 benennt „Klare Internetverbindung“ in „Trader“ mit Kill Switch um: Bei Abbrüchen bleibt das Internet blockiert, bis sich die Konfiguration wieder verbindet; das nationale Netz wird automatisch erkannt und Herr Netzwerk bevorzugt kompatible Konfigurationen; dazu kommen eine Offline-Notfallkonfiguration mit QR-Code, eine einheitliche Protokollansicht und optionale Relay-/Domain-Fronting-Unterstützung."
+      }
+    },
+    {
+      "id": "update-to-1-8-6-windows-2026",
+      "level": "info",
+      "platforms": [
+        "windows",
+        "linux"
+      ],
+      "min_version": "1.7.8",
+      "max_version": "1.8.5",
+      "update": true,
+      "title": {
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۸.۶",
+        "en": "Update to version 1.8.6",
+        "de": "Update auf Version 1.8.6"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۸.۶ «کلیر اینترنت» را به «تریدر» با کیل‌سوئیچ تغییر می‌دهد تا در قطعی، اینترنت تا اتصال دوباره بسته بماند؛ «نت ملی» را خودکار تشخیص می‌دهد و در «آقای شبکه» کانفیگ‌های سازگار را ترجیح می‌دهد؛ کانفیگ اضطراری آفلاین با QR، نمای یکپارچهٔ پروتکل‌ها و پشتیبانی اختیاری از رله/فرانتینگ را هم اضافه می‌کند.",
+        "en": "Version 1.8.6 renames Clear Internet to Trader with a kill switch that keeps the internet blocked on drops until the config reconnects, auto-detects the national network and lets Mr. Network prefer compatible configs, and adds an offline emergency config with QR, a unified protocol view, and optional relay/domain fronting.",
+        "de": "Version 1.8.6 benennt „Klare Internetverbindung“ in „Trader“ mit Kill Switch um: Bei Abbrüchen bleibt das Internet blockiert, bis sich die Konfiguration wieder verbindet; das nationale Netz wird automatisch erkannt und Herr Netzwerk bevorzugt kompatible Konfigurationen; dazu kommen eine Offline-Notfallkonfiguration mit QR-Code, eine einheitliche Protokollansicht und optionale Relay-/Domain-Fronting-Unterstützung."
+      }
+    },
+    {
       "id": "update-to-1-8-5-2026",
       "level": "info",
       "platforms": [

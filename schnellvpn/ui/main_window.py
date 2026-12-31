@@ -44,7 +44,8 @@ from ..core.client import TunnelClient
 from ..core.delay import measure_delays
 from ..core.links import endpoint_of
 from ..core.models import VpnServer
-from ..core.netprobe import ping_all, probe_https_proxy, probe_with_latency
+from ..core.links import national_compatible
+from ..core.netprobe import network_mode, ping_all, probe_https_proxy, probe_with_latency
 from ..core.runner import XrayProcess, find_binary, is_admin
 from ..core.selection import rank_servers
 from ..core.store import Store
@@ -186,6 +187,7 @@ class MainWindow(QMainWindow):
         self._tun_fallback = False
         self._stats_warned = False
         self._recovering = False
+        self._trader_blocked = False
         self._reconnect_attempt = 0
         self._failed_servers: set[int] = set()
         self._conn_seq = 0
@@ -233,6 +235,9 @@ class MainWindow(QMainWindow):
         self.apply_language(self.lang, persist=False)
         self._log(f"data dir: {self.data_dir}")
         self._update_engine_chip()
+        self._network_mode = "open"
+        self._national_notified = False
+        QTimer.singleShot(0, self._detect_network_mode)
 
     # ------------------------------------------------------------------ layout
 
@@ -759,7 +764,12 @@ class MainWindow(QMainWindow):
                 self._delete_profile(self.store.current_profile_id)
             return
         profile_id = int(data)
-        if self.state == STATE_CONNECTED:
+        if self._trader_protected() and profile_id != self.store.current_profile_id:
+            if not self._confirm_trader_release("trader_switch_confirm"):
+                QTimer.singleShot(0, self._sync_profile_combo)
+                return
+        if self.state in (STATE_CONNECTED, STATE_RECONNECTING) or self._trader_blocked:
+            self._trader_blocked = False
             self._disconnect_async(quiet=True)
         self.store.current_profile_id = profile_id
         self.store.save()
@@ -873,7 +883,10 @@ class MainWindow(QMainWindow):
         )
         if answer != QMessageBox.Yes:
             return
-        if self.state in (STATE_CONNECTED, STATE_RECONNECTING):
+        if self._trader_protected() and not self._confirm_trader_release("trader_switch_confirm"):
+            return
+        if self.state in (STATE_CONNECTED, STATE_RECONNECTING) or self._trader_blocked:
+            self._trader_blocked = False
             self._disconnect_async(quiet=True)
         self.store.delete_profile(profile_id)
         self._populate_profiles()
@@ -1148,6 +1161,14 @@ class MainWindow(QMainWindow):
             self._set_hint(t(self.lang, "select_server_hint"))
             return
         connected_id = self.current_server.id if self.current_server else None
+        if (
+            self._trader_protected()
+            and self.state == STATE_CONNECTED
+            and not self._busy
+            and connected_id != server.id
+        ):
+            if not self._confirm_trader_release("trader_switch_confirm"):
+                return
         self.store.select_server(server.id)
         if self.state == STATE_CONNECTED and not self._busy and connected_id != server.id:
             self._reconnect(server)
@@ -1225,6 +1246,8 @@ class MainWindow(QMainWindow):
         self.store.save()
         self.refresh_table()
         if self.state == STATE_CONNECTED and self.current_server and self.current_server.id == server.id:
+            if self._trader_on() and not self._confirm_trader_release("trader_switch_confirm"):
+                return
             self._reconnect(server)
 
     def _delete_server(self, server: VpnServer) -> None:
@@ -1233,12 +1256,31 @@ class MainWindow(QMainWindow):
         )
         if answer != QMessageBox.Yes:
             return
-        if self.state == STATE_CONNECTED and self.current_server and self.current_server.id == server.id:
+        if (
+            self._trader_protected()
+            and self.current_server
+            and self.current_server.id == server.id
+        ):
+            if not self._confirm_trader_release("trader_switch_confirm"):
+                return
+        if self.state in (STATE_CONNECTED, STATE_RECONNECTING) and self.current_server and self.current_server.id == server.id:
+            self._trader_blocked = False
             self._disconnect_async(quiet=True)
         self.store.remove_server(server.id)
         self.pings.pop(server.id, None)
         self.delays.pop(server.id, None)
         self.refresh_table()
+
+    @staticmethod
+    def _valid_emergency_link(link: str) -> bool:
+        clean = (link or "").strip()
+        if not clean or clean.lower().startswith(("http://", "https://")):
+            return False
+        try:
+            parsed = subscription.parse_content(clean)
+        except Exception:  # noqa: BLE001
+            return False
+        return any(not server.is_info for server in parsed)
 
     @staticmethod
     def _label_for(link: str) -> str:
@@ -1275,6 +1317,15 @@ class MainWindow(QMainWindow):
             else:
                 direct.extend(subscription.parse_content(line))
         if not subscriptions and not direct:
+            unsupported = subscription.unsupported_in_text(text)
+            if unsupported:
+                raise ValueError(
+                    t(
+                        self.lang,
+                        "unsupported_protocol",
+                        names=", ".join(unsupported),
+                    )
+                )
             raise ValueError(t(self.lang, "import_fail"))
         return subscriptions, direct
 
@@ -1337,7 +1388,10 @@ class MainWindow(QMainWindow):
         if not any(fetched.values()):
             self._set_hint(t(self.lang, "refresh_failed"))
             return
-        if self.state == STATE_CONNECTED:
+        if self._trader_protected() and not self._confirm_trader_release("trader_switch_confirm"):
+            return
+        if self.state == STATE_CONNECTED or self._trader_blocked:
+            self._trader_blocked = False
             self._disconnect_async(quiet=True)
 
         profile = self.store.profile
@@ -1749,7 +1803,8 @@ class MainWindow(QMainWindow):
     def _run_command(self, command) -> str:
         if command.kind == "disconnect":
             if self.state in (STATE_CONNECTED, STATE_RECONNECTING):
-                self._disconnect_async()
+                # A remote stop must never leak the real IP while Trader is on.
+                self._disconnect_async(quiet=True, keep_blocked=self._trader_on())
             return "done"
         if command.kind == "setting":
             return self._apply_remote_setting(command.payload)
@@ -1839,14 +1894,80 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ connect
 
+    # ------------------------------------------------------------------ trader
+
+    def _trader_on(self) -> bool:
+        return bool(self.store.get_setting("trader", False))
+
+    def _trader_protected(self) -> bool:
+        """True while Trader holds the kill switch (connected, recovering or blocked)."""
+        return self._trader_on() and (
+            self._recovering
+            or self._trader_blocked
+            or self.state in (STATE_CONNECTED, STATE_RECONNECTING)
+        )
+
+    def _trader_blackhole(self) -> None:
+        """Worker-thread step: cut the system off but keep the core able to retry."""
+        settings = self.store.settings
+        self.client.blackhole(
+            int(settings.get("socks_port", 10808)),
+            int(settings.get("http_port", 10809)),
+        )
+
+    def _ask_trader_disconnect(self) -> str:
+        """Ask what to do on manual disconnect in Trader mode.
+
+        Returns "block" (keep internet blocked), "release" (drop protection
+        and restore internet) or "cancel".
+        """
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(t(self.lang, "trader_confirm_title"))
+        box.setText(t(self.lang, "trader_confirm_text"))
+        box.setInformativeText(t(self.lang, "trader_confirm_warning"))
+        keep = box.addButton(t(self.lang, "trader_keep_blocked"), QMessageBox.DestructiveRole)
+        release = box.addButton(t(self.lang, "trader_release"), QMessageBox.AcceptRole)
+        cancel = box.addButton(t(self.lang, "cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is keep:
+            return "block"
+        if clicked is release:
+            return "release"
+        return "cancel"
+
+    def _confirm_trader_release(self, message_key: str) -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(t(self.lang, "trader_confirm_title"))
+        box.setText(t(self.lang, message_key))
+        box.setInformativeText(t(self.lang, "trader_confirm_warning"))
+        release = box.addButton(t(self.lang, "trader_release"), QMessageBox.AcceptRole)
+        cancel = box.addButton(t(self.lang, "cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        return box.clickedButton() is release
+
     def _connect_clicked(self) -> None:
         if self.state in (STATE_CONNECTED, STATE_RECONNECTING):
+            if self._trader_on():
+                choice = self._ask_trader_disconnect()
+                if choice == "cancel":
+                    return
+                self._disconnect_async(keep_blocked=(choice == "block"))
+                return
             self._disconnect_async()
             return
         if self._busy:
             return
         self._recovering = False
         self._failed_servers.clear()
+        if self._trader_on():
+            # Trader always reconnects the same server; never auto-pick another.
+            self._connect_async()
+            return
         if self.store.get_setting("smart_connect", False):
             self._connect_smart_async()
         else:
@@ -1879,7 +2000,12 @@ class MainWindow(QMainWindow):
         self.pings.update(pings)
         self._refresh_table_metrics()
         self._busy = False
-        best = rank_servers(servers, pings, {})
+        prefer = (
+            (lambda s: national_compatible(s.link))
+            if self._national_prefers_compatible()
+            else None
+        )
+        best = rank_servers(servers, pings, {}, prefer=prefer)
         if not best:
             self._smart_failed(seq, None)
             return
@@ -1931,7 +2057,9 @@ class MainWindow(QMainWindow):
         self._busy = True
         self._set_state(STATE_RECONNECTING if recovering else STATE_CONNECTING)
         self._speed_reset()
-        if recovering:
+        if recovering and self._trader_on():
+            self._set_hint(t(self.lang, "trader_reconnecting_hint"))
+        elif recovering:
             self._set_hint(t(self.lang, "reconnecting_to", name=server.name))
         else:
             self._set_hint(t(self.lang, "connecting_to", name=server.name))
@@ -1983,7 +2111,14 @@ class MainWindow(QMainWindow):
                 f"{self.client.socks_port} / HTTP {self.client.http_port}"
             )
         self._log(f"connected: {server.name} via {server.label}, {latency} ms")
-        if recovered and self.store.get_setting("mr_network", True):
+        self._trader_blocked = False
+        kill_switch = getattr(self.client, "kill_switch", None)
+        if self._trader_on() and kill_switch is not None and getattr(kill_switch, "active", False):
+            # The tunnel is healthy again: restore normal outbound policy now.
+            self._start_task(kill_switch.disable, lambda _result=None: None, lambda _exc=None: None)
+        if recovered and self._trader_on():
+            self._log(f"trader: tunnel restored on {server.name}")
+        elif recovered and self.store.get_setting("mr_network", True):
             self._log(f"mr network: tunnel restored on {server.name}")
             self._mr_notice(t(self.lang, "mr_network_recovered", name=server.name))
         self._render_state()
@@ -2039,6 +2174,30 @@ class MainWindow(QMainWindow):
             text = f"{t(self.lang, 'xray_error')}: {exc}"
         self._log(f"connect failed: {text}")
         self._speed_reset()
+        if self._trader_on():
+            # Trader never falls back to another server and never gives up:
+            # cut the whole system off and retry the same config until it
+            # answers with a working tunnel.
+            if self._recovering:
+                self._reconnect_attempt += 1
+                self._set_hint(t(self.lang, "trader_reconnecting_hint"))
+                self._schedule_recovery()
+                return
+            self._recovering = True
+            self._reconnect_attempt = 0
+            self._failed_servers.clear()
+            self._stop_monitor()
+            self._busy = True
+            self.connected_at = None
+            self._set_state(STATE_RECONNECTING)
+            self._set_hint(t(self.lang, "trader_reconnecting_hint"))
+            self._log("trader: connect failed; internet stays blocked until the same server answers")
+            self._start_task(
+                self._trader_blackhole,
+                lambda _result=None: self._recovery_after_stop(),
+                lambda _exc=None: self._recovery_after_stop(),
+            )
+            return
         if self._recovering:
             server = self.current_server
             if server is not None:
@@ -2048,42 +2207,54 @@ class MainWindow(QMainWindow):
             self._schedule_recovery()
             return
         self.state = STATE_IDLE
+        if self.store.get_setting("mr_network", True):
+            QTimer.singleShot(0, self._detect_network_mode)
         self._set_hint(text)
         self._render_state()
         self._update_tray()
 
-    def _disconnect_async(self, quiet: bool = False) -> None:
+    def _disconnect_async(self, quiet: bool = False, keep_blocked: bool = False) -> None:
         was_reconnecting = self.state == STATE_RECONNECTING
         self._recovering = False
         self._failed_servers.clear()
         self._conn_seq += 1
         if self._busy and not was_reconnecting:
             return
-        if self.state == STATE_IDLE:
+        if self.state == STATE_IDLE and not self._trader_blocked:
             self._render_state()
             return
         self._busy = True
         self._stop_monitor()
         self._speed_reset()
         self._set_state(STATE_DISCONNECTING)
-        self._log("disconnecting")
-        self._start_task(
-            self.client.disconnect,
-            lambda _result=None: self._disconnected(quiet),
-            lambda exc: self._disconnected(quiet),
-        )
+        self._log("disconnecting (internet kept blocked)" if keep_blocked else "disconnecting")
+        if keep_blocked:
+            self._start_task(
+                self._trader_blackhole,
+                lambda _result=None: self._disconnected(quiet, keep_blocked=True),
+                lambda exc: self._disconnected(quiet, keep_blocked=True),
+            )
+        else:
+            self._start_task(
+                self.client.disconnect,
+                lambda _result=None: self._disconnected(quiet),
+                lambda exc: self._disconnected(quiet),
+            )
 
-    def _disconnected(self, quiet: bool) -> None:
+    def _disconnected(self, quiet: bool, keep_blocked: bool = False) -> None:
         self._busy = False
         self.state = STATE_IDLE
+        self._trader_blocked = bool(keep_blocked and self._trader_on())
         self.connected_at = None
         self.delay_chip.setVisible(False)
         self.uptime_chip.setVisible(False)
         self._speed_reset()
         self._render_state()
-        if not quiet:
+        if self._trader_blocked:
+            self._set_hint(t(self.lang, "trader_blocked_status"))
+        elif not quiet:
             self._set_hint(t(self.lang, "disconnected_info"))
-        self._log("disconnected")
+        self._log("disconnected (trader: internet blocked)" if self._trader_blocked else "disconnected")
         self._update_tray()
 
     def _reconnect(self, server: VpnServer) -> None:
@@ -2194,7 +2365,8 @@ class MainWindow(QMainWindow):
         self._recovering = True
         self._monitor_failures = 0
         self._reconnect_attempt = 0
-        self._failed_servers = {server.id}
+        trader = self._trader_on()
+        self._failed_servers = set() if trader else {server.id}
         self._stop_monitor()
         self._speed_reset()
         self._busy = True
@@ -2204,6 +2376,15 @@ class MainWindow(QMainWindow):
         self.uptime_chip.setVisible(False)
         self._set_state(STATE_RECONNECTING)
         self._log("recovering tunnel")
+        if trader:
+            self._set_hint(t(self.lang, "trader_reconnecting_hint"))
+            self._log("trader: tunnel dropped; keeping internet blocked until the same server answers")
+            self._start_task(
+                self._trader_blackhole,
+                lambda _result=None: self._recovery_after_stop(),
+                lambda exc: self._recovery_after_stop(),
+            )
+            return
         if self.store.get_setting("mr_network", True):
             self._log("mr network: connection dropped; the assistant is looking for the best exit")
         self._start_task(
@@ -2221,7 +2402,7 @@ class MainWindow(QMainWindow):
     def _schedule_recovery(self) -> None:
         if not self._recovering or self.state != STATE_RECONNECTING:
             return
-        if not self.store.get_setting("always_on", True):
+        if not self._trader_on() and not self.store.get_setting("always_on", True):
             if self._reconnect_attempt >= 3:
                 self._give_up_recovery()
                 return
@@ -2276,14 +2457,26 @@ class MainWindow(QMainWindow):
             )
 
     def _recovery_server(self) -> Optional[VpnServer]:
+        # Trader is pinned to the user's chosen config; no failover at all.
+        if self._trader_on():
+            server = self.current_server or self.store.profile.selected_server
+            if server is not None and not server.is_info:
+                return server
+            return self.store.profile.selected_server
         # The assistant ranks every exit so the replacement is the best one
         # still available, not just the last server.
         if self.store.get_setting("smart_connect", False) or self.store.get_setting("mr_network", True):
+            prefer = (
+                (lambda s: national_compatible(s.link))
+                if self._national_prefers_compatible()
+                else None
+            )
             ranked = rank_servers(
                 self.store.profile.servers,
                 self.pings,
                 self.delays,
                 exclude=self._failed_servers,
+                prefer=prefer,
             )
             return ranked[0] if ranked else None
         if self.current_server is not None and not self.current_server.is_info:
@@ -2328,6 +2521,13 @@ class MainWindow(QMainWindow):
             dot = WARN
             button = t(self.lang, "disconnecting")
             enabled = False
+        elif self._trader_blocked:
+            status = t(self.lang, "trader_blocked_status")
+            dot = WARN
+            button = t(self.lang, "connect")
+            enabled = not self._busy
+            self.delay_chip.setVisible(False)
+            self.uptime_chip.setVisible(False)
         else:
             status = t(self.lang, "status_idle")
             dot = "#5B6B80"
@@ -2411,17 +2611,48 @@ class MainWindow(QMainWindow):
             return f"{hours:02d}:{minutes:02d}:{secs:02d}"
         return f"{minutes:02d}:{secs:02d}"
 
+    def _national_prefers_compatible(self) -> bool:
+        return (
+            self.store.get_setting("mr_network", True)
+            and getattr(self, "_network_mode", "open") == "national"
+        )
+
+    def _detect_network_mode(self) -> None:
+        """Best-effort background check for the national whitelist network."""
+        self._start_task(
+            lambda: network_mode(1.0),
+            self._network_mode_done,
+            lambda _exc: None,
+        )
+
+    def _network_mode_done(self, mode: object) -> None:
+        self._network_mode = str(mode or "offline")
+        if hasattr(self, "network_chip"):
+            self._update_network_chip()
+        if self._network_mode == "national":
+            self._log("national network detected; compatible exits are preferred in Mr. Network")
+            if not getattr(self, "_national_notified", False):
+                self._national_notified = True
+                self._set_hint(t(self.lang, "national_network_hint"))
+                if self.tray.isVisible():
+                    self._mr_notice(t(self.lang, "national_network_notice"))
+
     def _update_network_chip(self) -> None:
         """Mr. Network status: on by default, toggleable from settings."""
         if not hasattr(self, "network_chip"):
             return
         if self.store.get_setting("mr_network", True):
-            self.network_chip.setText(t(self.lang, "mr_network_active"))
+            if getattr(self, "_network_mode", "open") == "national":
+                self.network_chip.setText(t(self.lang, "national_network_chip"))
+                self.network_chip.setToolTip(t(self.lang, "national_network_hint"))
+            else:
+                self.network_chip.setText(t(self.lang, "mr_network_active"))
+                self.network_chip.setToolTip(t(self.lang, "mr_network_identity"))
             self.network_chip.setObjectName("chipOk")
         else:
             self.network_chip.setText(t(self.lang, "mr_network_off"))
+            self.network_chip.setToolTip(t(self.lang, "mr_network_identity"))
             self.network_chip.setObjectName("chip")
-        self.network_chip.setToolTip(t(self.lang, "mr_network_identity"))
         self.network_chip.style().unpolish(self.network_chip)
         self.network_chip.style().polish(self.network_chip)
 
@@ -2463,21 +2694,46 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ dialogs
 
     def _open_settings(self) -> None:
+        selected = self.current_server or self.store.profile.selected_server
+        selected_link = selected.link if selected is not None and not selected.is_info else ""
         dialog = SettingsDialog(
             self.lang,
             self.store.settings,
             self,
             version=__version__,
             on_check_updates=self._check_update,
+            selected_link=selected_link,
         )
         if dialog.exec() != QDialog.Accepted:
             return
         values = dialog.values()
         language_changed = values["language"] != self.lang
         theme_changed = values["theme"] != self.store.get_setting("theme", "dark")
+        trader_was = bool(self.store.get_setting("trader", False))
+        emergency_was = str(self.store.get_setting("emergency_link", "") or "").strip()
+        emergency = str(values.get("emergency_link", "") or "").strip()
+        if emergency and not self._valid_emergency_link(emergency):
+            emergency = ""
+        values["emergency_link"] = emergency
         for key, value in values.items():
             self.store.settings[key] = value
         self.store.save()
+        if emergency != emergency_was:
+            self._set_hint(
+                t(
+                    self.lang,
+                    "emergency_saved_toast" if emergency else "emergency_cleared_toast",
+                )
+            )
+        trader_now = bool(values.get("trader", False))
+        if trader_now != trader_was:
+            if trader_now:
+                self._set_hint(t(self.lang, "trader_on"))
+            elif self._trader_blocked:
+                self._set_hint(t(self.lang, "trader_off"))
+                self._disconnect_async(quiet=True)
+            else:
+                self._set_hint(t(self.lang, "trader_off"))
         self._update_network_chip()
         if theme_changed:
             self._apply_stylesheet()
@@ -2527,11 +2783,16 @@ class MainWindow(QMainWindow):
         elif self.state == STATE_RECONNECTING:
             self.tray.setToolTip(f"SchnellVPN \u00b7 {t(self.lang, 'reconnecting')}")
             self.tray_connect_action.setText(t(self.lang, "disconnect"))
+        elif self._trader_blocked:
+            self.tray.setToolTip(f"SchnellVPN \u00b7 {t(self.lang, 'trader_blocked_status')}")
+            self.tray_connect_action.setText(t(self.lang, "connect"))
         else:
             self.tray.setToolTip("SchnellVPN")
             self.tray_connect_action.setText(t(self.lang, "connect"))
 
     def _quit(self) -> None:
+        if self._trader_protected() and not self._confirm_trader_release("trader_quit_confirm"):
+            return
         self._quitting = True
         try:
             self.shutdown()
@@ -2573,6 +2834,10 @@ class MainWindow(QMainWindow):
                     3000,
                 )
             return
+        if self._trader_protected() and not self._confirm_trader_release("trader_quit_confirm"):
+            event.ignore()
+            return
+        self._quitting = True
         self.shutdown()
         event.accept()
 

@@ -167,10 +167,10 @@ object SubscriptionFetcher {
         val security = ss?.optString("security", "none") ?: "none"
         return when (outbound.optString("protocol")) {
             "vless" -> when {
+                network == "xhttp" -> "VLESS · XHTTP/CDN"
                 security == "reality" -> "VLESS · Reality"
                 network == "ws" -> "VLESS · WS"
                 network == "grpc" -> "VLESS · gRPC"
-                network == "xhttp" -> "VLESS · XHTTP"
                 else -> "VLESS"
             }
             "vmess" -> "VMess"

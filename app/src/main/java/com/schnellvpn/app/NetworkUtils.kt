@@ -6,10 +6,53 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.provider.Settings
 import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.Socket
 import java.util.Collections
 
 object NetworkUtils {
+
+    private val FOREIGN_PROBES = arrayOf("1.1.1.1" to 443, "8.8.8.8" to 53)
+    private val DOMESTIC_HOSTS = arrayOf("www.aparat.com", "www.digikala.com", "www.snapp.ir")
+
+    /** Pure classification used by tests and the probes below. */
+    fun classifyNetwork(foreignOk: Boolean, domesticOk: Boolean): String = when {
+        foreignOk -> "open"
+        domesticOk -> "national"
+        else -> "offline"
+    }
+
+    private fun tcpReachable(host: String, port: Int, timeoutMs: Int = 1200): Boolean = try {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(host, port), timeoutMs)
+        }
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * Best-effort classification of the current uplink: "open", "national" or
+     * "offline". "national" means domestic sites answer while free endpoints do
+     * not, so Mr. Network should prefer compatible relay/CDN/XHTTP configs.
+     * Blocking: call from a background dispatcher only.
+     */
+    @Volatile
+    var lastMode: String = "open"
+        private set
+
+    fun probeNetworkMode(): String {
+        val foreign = FOREIGN_PROBES.any { (host, port) -> tcpReachable(host, port) }
+        val mode = if (foreign) {
+            "open"
+        } else {
+            val domestic = DOMESTIC_HOSTS.any { tcpReachable(it, 443) }
+            classifyNetwork(false, domestic)
+        }
+        lastMode = mode
+        return mode
+    }
 
     /** آیا گوشی اینترنت واقعی دارد؟ (برای جلوگیری از «اتصال» وقتی دیتا/وای‌فای خاموش است) */
     fun hasInternet(context: Context): Boolean {

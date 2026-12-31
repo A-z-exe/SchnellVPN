@@ -150,6 +150,10 @@ def main() -> int:
     except Exception:  # noqa: BLE001 - never block startup on cleanup
         pass
     TunnelClient.restore_stale_proxy()
+    try:
+        TunnelClient.restore_stale_killswitch(data_dir)
+    except Exception:  # noqa: BLE001 - never block startup on cleanup
+        pass
 
     store = Store(data_dir=data_dir)
     app.setStyleSheet(stylesheet(store.get_setting("theme", "dark")))

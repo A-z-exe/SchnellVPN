@@ -24,6 +24,8 @@ object VpnStatus {
     val tunnelLatencyMs = mutableStateOf(0)
     /** لینک سروری که همین حالا استفاده می‌شود (برای همگام‌سازی UI با سوئیچ خودکار) */
     val currentServerLink = mutableStateOf<String?>(null)
+    /** «تریدر» فعال است و تونل به‌صورت سیاه‌چاله اینترنت را مسدود نگه داشته تا اتصال سالم برگردد. */
+    val killSwitchActive = mutableStateOf(false)
 
     /**
      * The most recent Xray config JSON that was generated and fed to Xray-core.
@@ -45,6 +47,7 @@ object VpnStatus {
             dataFlowing.value = false
             tunnelLatencyMs.value = 0
             currentServerLink.value = null
+            killSwitchActive.value = false
         }
     }
 
@@ -66,6 +69,7 @@ object VpnStatus {
     fun setDataFlowing(flowing: Boolean) = postToMain { dataFlowing.value = flowing }
     fun setTunnelLatency(ms: Int) = postToMain { tunnelLatencyMs.value = ms }
     fun setCurrentServerLink(link: String?) = postToMain { currentServerLink.value = link }
+    fun setKillSwitchActive(active: Boolean) = postToMain { killSwitchActive.value = active }
 
     private fun postToMain(action: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post { action() }

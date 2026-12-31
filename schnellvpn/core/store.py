@@ -21,6 +21,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "probe_interval": 20,
     "smart_connect": False,
     "mr_network": True,
+    "trader": False,
     "always_on": True,
     "seen_notices": [],
 }

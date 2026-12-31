@@ -128,56 +128,166 @@ private val TRANSLATIONS: Map<String, List<String>> = mapOf(
         "켜짐 — 최고의 서버를 선택합니다",
         "有効 — 最適サーバーを選択します"
     ),
-    // کلیر اینترنت (قفل روی سرور انتخابی برای تریدرها)
-    "کلیر اینترنت" to listOf("Clear Internet", "Klares Internet", "클리어 인터넷", "クリアインターネット"),
-    "فقط به سرور انتخابی وصل می‌شود و بعد از قطعی اینترنت یا تغییر IP همان سرور را برمی‌گرداند (مناسب تریدرها)" to listOf(
-        "Connects only to the selected server and reconnects the same server after an internet drop or IP change (for traders)",
-        "Verbindet nur mit dem ausgewählten Server und verbindet nach Internetausfall oder IP-Wechsel wieder denselben Server (für Trader)",
-        "선택한 서버에만 연결하고 인터넷 끊김 또는 IP 변경 후 같은 서버로 다시 연결합니다 (트레이더용)",
-        "選択したサーバーにのみ接続し、インターネット切断やIP変更後も同じサーバーに再接続します（トレーダー向け）"
+    // تریدر (قفل روی سرور انتخابی + کیل‌سوئیچ)
+    "تریدر" to listOf("Trader", "Trader", "트레이더", "トレーダー"),
+    "فقط به سرور انتخابی وصل می‌شود؛ اگر اتصال قطع شود اینترنت کل دستگاه را تا اتصال سالم مسدود نگه می‌دارد تا IP واقعی لو نرود" to listOf(
+        "Connects only to the selected server; if the tunnel drops, blocks internet on the whole device until the same server is healthy again so the real IP never leaks",
+        "Verbindet nur mit dem ausgewählten Server; bei Verbindungsabbruch wird das Internet des gesamten Geräts blockiert, bis derselbe Server wieder stabil ist, damit die echte IP nicht verraten wird",
+        "선택한 서버에만 연결하고, 연결이 끊기면 같은 서버가 다시 정상화될 때까지 기기의 전체 인터넷을 차단하여 실제 IP가 노출되지 않게 합니다",
+        "選択したサーバーにのみ接続し、接続が切れた場合は同じサーバーが再び安定するまで端末全体のインターネットを遮断して実際のIPが漏れないようにします"
     ),
-    "کلیر اینترنت روشن شد — فقط به سرور انتخابی وصل می‌شود" to listOf(
-        "Clear Internet is on — connects only to the selected server",
-        "Klares Internet ist an — verbindet nur mit dem ausgewählten Server",
-        "클리어 인터넷 켜짐 — 선택한 서버에만 연결합니다",
-        "クリアインターネット有効 — 選択したサーバーにのみ接続します"
+    "تریدر روشن شد — فقط به سرور انتخابی وصل می‌شود و در قطعی، اینترنت مسدود می‌ماند" to listOf(
+        "Trader is on — connects only to the selected server and keeps internet blocked on drops",
+        "Trader ist an — verbindet nur mit dem ausgewählten Server und blockiert bei Ausfällen das Internet",
+        "트레이더 켜짐 — 선택한 서버에만 연결하고 끊기면 인터넷을 차단합니다",
+        "トレーダー有効 — 選択したサーバーにのみ接続し、切断時はインターネットを遮断します"
     ),
-    "کلیر اینترنت خاموش شد" to listOf(
-        "Clear Internet is off",
-        "Klares Internet ist aus",
-        "클리어 인터넷 꺼짐",
-        "クリアインターネット無効"
+    "تریدر خاموش شد" to listOf(
+        "Trader is off",
+        "Trader ist aus",
+        "트레이더 꺼짐",
+        "トレーダー無効"
     ),
-    "آقای شبکه فعال شد — کلیر اینترنت خاموش شد" to listOf(
-        "Mr. Network is on — Clear Internet is off",
-        "Herr Netzwerk ist an — Klares Internet ist aus",
-        "Mr. 네트워크 켜짐 — 클리어 인터넷 꺼짐",
-        "Mr. ネットワーク有効 — クリアインターネット無効"
+    "آقای شبکه فعال شد — تریدر خاموش شد" to listOf(
+        "Mr. Network is on — Trader is off",
+        "Herr Netzwerk ist an — Trader ist aus",
+        "Mr. 네트워크 켜짐 — 트레이더 꺼짐",
+        "Mr. ネットワーク有効 — トレーダー無効"
     ),
-    "کلیر اینترنت: همین سرور متصل است" to listOf(
-        "Clear Internet: this server is already connected",
-        "Klares Internet: Dieser Server ist bereits verbunden",
-        "클리어 인터넷: 이미 이 서버에 연결됨",
-        "クリアインターネット: このサーバーに接続済みです"
+    "تریدر: همین سرور متصل است" to listOf(
+        "Trader: this server is already connected",
+        "Trader: Dieser Server ist bereits verbunden",
+        "트레이더: 이미 이 서버에 연결됨",
+        "トレーダー: このサーバーに接続済みです"
     ),
-    "کلیر اینترنت: اتصال فقط به سرور انتخابی" to listOf(
-        "Clear Internet: connecting only to the selected server",
-        "Klares Internet: Verbindung nur zum ausgewählten Server",
-        "클리어 인터넷: 선택한 서버에만 연결",
-        "クリアインターネット: 選択したサーバーにのみ接続"
+    "تریدر: اتصال فقط به سرور انتخابی" to listOf(
+        "Trader: connecting only to the selected server",
+        "Trader: Verbindung nur zum ausgewählten Server",
+        "트레이더: 선택한 서버에만 연결",
+        "トレーダー: 選択したサーバーにのみ接続"
     ),
-    "🔁 کلیر اینترنت: تلاش مجدد برای همان سرور…" to listOf(
-        "🔁 Clear Internet: retrying the same server…",
-        "🔁 Klares Internet: Derselbe Server wird erneut versucht…",
-        "🔁 클리어 인터넷: 같은 서버 재시도 중…",
-        "🔁 クリアインターネット: 同じサーバーに再試行中…"
+    "🔁 تریدر: تلاش مجدد برای همان سرور…" to listOf(
+        "🔁 Trader: retrying the same server…",
+        "🔁 Trader: Derselbe Server wird erneut versucht…",
+        "🔁 트레이더: 같은 서버 재시도 중…",
+        "🔁 トレーダー: 同じサーバーに再試行中…"
     ),
-    "🔁 کلیر اینترنت: اتصال مجدد به همان سرور…" to listOf(
-        "🔁 Clear Internet: reconnecting to the same server…",
-        "🔁 Klares Internet: Verbindung zum selben Server wird wiederhergestellt…",
-        "🔁 클리어 인터넷: 같은 서버로 재연결 중…",
-        "🔁 クリアインターネット: 同じサーバーに再接続中…"
+    "🔁 تریدر: اتصال مجدد به همان سرور…" to listOf(
+        "🔁 Trader: reconnecting to the same server…",
+        "🔁 Trader: Verbindung zum selben Server wird wiederhergestellt…",
+        "🔁 트레이더: 같은 서버로 재연결 중…",
+        "🔁 トレーダー: 同じサーバーに再接続中…"
     ),
+    "🔒 تریدر: با خاموش شدن صفحه اینترنت موقتاً مسدود شد" to listOf(
+        "🔒 Trader: screen off — internet temporarily blocked",
+        "🔒 Trader: Bildschirm aus — Internet vorübergehend blockiert",
+        "🔒 트레이더: 화면 꺼짐 — 인터넷 일시 차단됨",
+        "🔒 トレーダー: 画面オフ — インターネットを一時的に遮断しました"
+    ),
+    "🛡 تریدر: اینترنت موقتاً مسدود است — برای اتصال دوباره، «اتصال» را بزن" to listOf(
+        "🛡 Trader: internet is temporarily blocked — tap Connect to reconnect",
+        "🛡 Trader: Internet ist vorübergehend blockiert — zum Wiederverbinden auf Verbinden tippen",
+        "🛡 트레이더: 인터넷이 일시적으로 차단되었습니다 — 다시 연결하려면 연결을 누르세요",
+        "🛡 トレーダー: インターネットを一時的に遮断中 — 再接続するには接続をタップしてください"
+    ),
+    "⏳ سوئیچ به سرور جدید…" to listOf(
+        "⏳ Switching to the new server…",
+        "⏳ Wechsle zum neuen Server…",
+        "⏳ 새 서버로 전환 중…",
+        "⏳ 新しいサーバーに切り替え中…"
+    ),
+    "🛡 تریدر" to listOf("🛡 Trader", "🛡 Trader", "🛡 트레이더", "🛡 トレーダー"),
+    "🛡 تریدر — محافظت فعال (بدون نشت IP)" to listOf(
+        "🛡 Trader — protection active (no IP leak)",
+        "🛡 Trader — Schutz aktiv (kein IP-Leck)",
+        "🛡 트레이더 — 보호 활성 (IP 유출 없음)",
+        "🛡 トレーダー — 保護有効（IP漏れなし）"
+    ),
+    "تریدر: اتصال مجدد… (اینترنت مسدود است)" to listOf(
+        "Trader: reconnecting… (internet blocked)",
+        "Trader: Verbinde erneut… (Internet blockiert)",
+        "트레이더: 재연결 중… (인터넷 차단됨)",
+        "トレーダー: 再接続中…（インターネット遮断中）"
+    ),
+    "تریدر: اینترنت موقتاً مسدود است" to listOf(
+        "Trader: internet is temporarily blocked",
+        "Trader: Internet ist vorübergehend blockiert",
+        "트레이더: 인터넷이 일시적으로 차단되었습니다",
+        "トレーダー: インターネットは一時的に遮断されています"
+    ),
+    "تریدر: اینترنت تا اتصال دوباره مسدود می‌ماند" to listOf(
+        "Trader: internet stays blocked until reconnected",
+        "Trader: Internet bleibt bis zur Wiederverbindung blockiert",
+        "트레이더: 다시 연결될 때까지 인터넷이 차단됩니다",
+        "トレーダー: 再接続するまでインターネットは遮断されたままです"
+    ),
+    "قطع اتصال در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟" to listOf(
+        "Disconnecting in Trader mode releases the internet. Are you sure?",
+        "Trennen im Trader-Modus gibt das Internet frei. Bist du sicher?",
+        "트레이더 모드에서 연결을 끊으면 인터넷이 해제됩니다. 계속할까요?",
+        "トレーダーモードで切断するとインターネットが解放されます。よろしいですか？"
+    ),
+    "اینترنت موقتاً مسدود بماند یا آزاد شود؟" to listOf(
+        "Should internet stay blocked for now or be released?",
+        "Soll das Internet vorerst blockiert bleiben oder freigegeben werden?",
+        "인터넷을 당분간 차단된 상태로 둘까요, 아니면 해제할까요?",
+        "インターネットをしばらく遮断したままにしますか、それとも解放しますか？"
+    ),
+    "خروج از حساب در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟" to listOf(
+        "Logging out in Trader mode releases the internet. Are you sure?",
+        "Abmelden im Trader-Modus gibt das Internet frei. Bist du sicher?",
+        "트레이더 모드에서 로그아웃하면 인터넷이 해제됩니다. 계속할까요?",
+        "トレーダーモードでログアウトするとインターネットが解放されます。よろしいですか？"
+    ),
+    "تغییر پروفایل در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟" to listOf(
+        "Switching profiles in Trader mode releases the internet. Are you sure?",
+        "Profilwechsel im Trader-Modus gibt das Internet frei. Bist du sicher?",
+        "트레이더 모드에서 프로필을 바꾸면 인터넷이 해제됩니다. 계속할까요?",
+        "トレーダーモードでプロファイルを切り替えるとインターネットが解放されます。よろしいですか？"
+    ),
+    "حذف پروفایل در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟" to listOf(
+        "Deleting a profile in Trader mode releases the internet. Are you sure?",
+        "Profil löschen im Trader-Modus gibt das Internet frei. Bist du sicher?",
+        "트레이더 모드에서 프로필을 삭제하면 인터넷이 해제됩니다. 계속할까요?",
+        "トレーダーモードでプロファイルを削除するとインターネットが解放されます。よろしいですか？"
+    ),
+    "افزودن پروفایل جدید در حالت تریدر، اینترنت را آزاد می‌کند. مطمئنی؟" to listOf(
+        "Adding a new profile in Trader mode releases the internet. Are you sure?",
+        "Neues Profil im Trader-Modus gibt das Internet frei. Bist du sicher?",
+        "트레이더 모드에서 새 프로필을 추가하면 인터넷이 해제됩니다. 계속할까요?",
+        "トレーダーモードで新しいプロファイルを追加するとインターネットが解放されます。よろしいですか？"
+    ),
+    "اتصال قطع شد — اینترنت آزاد شد" to listOf(
+        "Disconnected — internet released",
+        "Getrennt — Internet freigegeben",
+        "연결 해제됨 — 인터넷 해제됨",
+        "切断しました — インターネットを解放しました"
+    ),
+    "اگر اینترنت آزاد شود، IP واقعی دستگاه دیده می‌شود." to listOf(
+        "If the internet is released, your real IP becomes visible.",
+        "Wenn das Internet freigegeben wird, ist deine echte IP sichtbar.",
+        "인터넷을 해제하면 실제 IP가 노출됩니다.",
+        "インターネットを解放すると、実際のIPが表示されます。"
+    ),
+    "فقط قطع کن؛ اینترنت مسدود بماند" to listOf(
+        "Just disconnect; keep internet blocked",
+        "Nur trennen; Internet blockiert lassen",
+        "연결만 끊고 인터넷 차단 유지",
+        "切断のみ行い、インターネットは遮断したままにする"
+    ),
+    "آزاد کردن اینترنت و ادامه" to listOf(
+        "Release internet and continue",
+        "Internet freigeben und fortfahren",
+        "인터넷 해제 후 계속",
+        "インターネットを解放して続行"
+    ),
+    "قطع کامل و آزاد کردن اینترنت" to listOf(
+        "Fully disconnect and release internet",
+        "Vollständig trennen und Internet freigeben",
+        "완전히 연결 해제하고 인터넷 해제",
+        "完全に切断してインターネットを解放"
+    ),
+    "انصراف" to listOf("Cancel", "Abbrechen", "취소", "キャンセル"),
     "📴 اینترنت قطع شد — منتظر بازگشت اینترنت…" to listOf(
         "📴 Internet lost — waiting for it to return…",
         "📴 Internet getrennt — warte auf Rückkehr…",

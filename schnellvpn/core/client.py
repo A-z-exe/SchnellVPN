@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config import HTTP_PORT, SOCKS_PORT, build_config
+from .killswitch import KillSwitch
 from .links import LinkError, endpoint_of, is_info_link
 from .netprobe import (
     WARMUP_MS,
@@ -34,6 +35,7 @@ class TunnelClient:
     def __init__(self, data_dir: Optional[Path] = None):
         self.runner = XrayProcess(data_dir=data_dir)
         self.proxy = SystemProxy(SOCKS_PORT + 1, data_dir=data_dir)
+        self.kill_switch = KillSwitch(data_dir=data_dir)
         self.connected = False
         self.stats_port: Optional[int] = None
         # True while the tunnel is system-wide (TUN adapter). The WinINET
@@ -83,10 +85,15 @@ class TunnelClient:
         tun: bool = False,
     ) -> int:
         if self.runner.running:
-            self.disconnect()
+            if self.kill_switch.active:
+                # Trader recovery: drop the dead core but keep the firewall /
+                # dead-proxy protection until this new attempt succeeds.
+                self.runner.stop()
+            else:
+                self.disconnect()
         if is_info_link(link):
             raise TunnelError("invalid_url", "Informational .info servers cannot be used")
-        if not internet_available():
+        if not self.kill_switch.active and not internet_available():
             raise TunnelError("no_internet")
 
         # Resolve the node with the OS resolver once (2 s cap), then pin the IP
@@ -177,9 +184,33 @@ class TunnelClient:
     def disconnect(self) -> None:
         self.stats_port = None
         try:
-            self.proxy.disable()
+            self.kill_switch.disable()
         finally:
+            try:
+                self.proxy.disable()
+            finally:
+                self.runner.stop()
+                self.tun_active = False
+                self.connected = False
+
+    def blackhole(self, socks_port: int = SOCKS_PORT, http_port: int = HTTP_PORT) -> None:
+        """Drop the tunnel while keeping the whole system cut off.
+
+        Used by Trader mode when the tunnel fails: no packet may leak through
+        the real IP until a fresh connect succeeds.  On Windows with elevation
+        the firewall blocks all outbound traffic except the bundled core; in
+        every case the system proxy stays pointed at the now-dead local port.
+        """
+        self.stats_port = None
+        self.kill_switch.enable()
+        self.proxy.port = http_port
+        try:
+            self.proxy.enable()
+        except Exception:  # noqa: BLE001 - firewall may already cover this
+            pass
+        try:
             self.runner.stop()
+        finally:
             self.tun_active = False
             self.connected = False
 
@@ -211,3 +242,7 @@ class TunnelClient:
     @staticmethod
     def restore_stale_proxy() -> bool:
         return restore_stale()
+
+    @staticmethod
+    def restore_stale_killswitch(data_dir: Optional[Path] = None) -> bool:
+        return KillSwitch(data_dir).restore_stale()
