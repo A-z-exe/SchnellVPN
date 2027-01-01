@@ -29,7 +29,7 @@ object ProfileManager {
     private const val KEY_SPEED_OPTIMIZE = "speed_optimize"
     private const val KEY_MR_NETWORK = "mr_network"
     private const val KEY_CLEAR_INTERNET = "clear_internet"
-    private const val KEY_EMERGENCY_CONFIG = "emergency_config"
+    private const val KEY_NEW_YEAR_SEEN = "new_year_seen"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -210,25 +210,13 @@ object ProfileManager {
     fun loadClearInternet(context: Context): Boolean =
         prefs(context).getBoolean(KEY_CLEAR_INTERNET, false)
 
-    /** کانفیگ اضطراری آفلاین: یک لینک مستقیم که رمزنگاری‌شده ذخیره می‌شود تا QR آن بدون اینترنت در دسترس باشد. */
-    fun saveEmergencyConfig(context: Context, link: String) {
-        val clean = link.trim()
-        if (clean.isEmpty()) {
-            clearEmergencyConfig(context)
-            return
-        }
-        val sealed = runCatching { SecretBox.encrypt(context, clean) }.getOrNull() ?: return
-        prefs(context).edit().putString(KEY_EMERGENCY_CONFIG, sealed).apply()
+    /** فصلِ آخرین تبریک سال نو که نمایش داده شده (مثلاً ny-2026) تا فقط یک‌بار در هر فصل بیاید. */
+    fun saveNewYearSeen(context: Context, seasonKey: String) {
+        prefs(context).edit().putString(KEY_NEW_YEAR_SEEN, seasonKey).apply()
     }
 
-    fun loadEmergencyConfig(context: Context): String {
-        val stored = prefs(context).getString(KEY_EMERGENCY_CONFIG, null) ?: return ""
-        return SecretBox.decrypt(context, stored) ?: ""
-    }
-
-    fun clearEmergencyConfig(context: Context) {
-        prefs(context).edit().remove(KEY_EMERGENCY_CONFIG).apply()
-    }
+    fun loadNewYearSeen(context: Context): String? =
+        prefs(context).getString(KEY_NEW_YEAR_SEEN, null)
 
     fun saveAutoConnect(context: Context, enabled: Boolean) {
         prefs(context).edit()

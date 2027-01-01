@@ -7,6 +7,8 @@ bottom sheet whose server rows show an icon tile, name, protocol and latency.
 
 from __future__ import annotations
 
+import math
+import random
 from typing import Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
@@ -31,10 +33,64 @@ class Backdrop(QWidget):
         super().__init__(parent)
         self.setObjectName("root")
         self._theme = "dark"
+        self._new_year = False
+        self._snow_phase = 0.0
+        self._flakes: list[tuple[float, float, int, float, float, float, float]] = []
+        self._snow_timer = QTimer(self)
+        self._snow_timer.setInterval(50)
+        self._snow_timer.timeout.connect(self._tick_snow)
 
     def set_theme(self, theme: str) -> None:
         self._theme = "light" if theme == "light" else "dark"
         self.update()
+
+    # ------------------------------------------------------------------ snow
+    def set_new_year(self, enabled: bool) -> None:
+        """Enable/disable the festive snowfall overlay (Dec 25 – Jan 7)."""
+        self._new_year = bool(enabled)
+        if self._new_year and not self._flakes:
+            rnd = random.Random(2027)
+            self._flakes = [
+                (
+                    rnd.random(),
+                    rnd.random(),
+                    rnd.choice((1, 2)),
+                    0.012 + rnd.random() * 0.032,
+                    rnd.random() * 2.0 * math.pi,
+                    1.3 + rnd.random() * 2.4,
+                    0.30 + rnd.random() * 0.50,
+                )
+                for _ in range(40)
+            ]
+        self.sync_snow()
+        self.update()
+
+    def sync_snow(self) -> None:
+        """Run the snow timer only while the window is visible and not minimized."""
+        if not self._new_year:
+            self._snow_timer.stop()
+            return
+        win = self.window()
+        active = self.isVisible() and (
+            win is None or (win.isVisible() and not win.isMinimized())
+        )
+        if active:
+            if not self._snow_timer.isActive():
+                self._snow_timer.start()
+        else:
+            self._snow_timer.stop()
+
+    def _tick_snow(self) -> None:
+        self._snow_phase = (self._snow_phase + 0.011) % 1.0
+        self.update()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self.sync_snow()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._snow_timer.stop()
+        super().hideEvent(event)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
         painter = QPainter(self)
@@ -103,6 +159,20 @@ class Backdrop(QWidget):
             painter.setPen(pen)
             painter.setBrush(Qt.NoBrush)
             painter.drawPath(path)
+
+        if self._new_year and self._flakes:
+            painter.setPen(Qt.NoPen)
+            two_pi = 2.0 * math.pi
+            for x0, y0, speed, sway, phase, radius, alpha in self._flakes:
+                y = ((y0 + self._snow_phase * speed) % 1.0) * h
+                sx = x0 + math.sin(self._snow_phase * two_pi + phase) * sway
+                x = ((sx % 1.0) + 1.0) % 1.0 * w
+                if self._theme == "light":
+                    color = QColor(91, 91, 214, int(alpha * 150))
+                else:
+                    color = QColor(255, 255, 255, int(alpha * 215))
+                painter.setBrush(color)
+                painter.drawEllipse(QPointF(x, y), radius, radius)
         painter.end()
 
 

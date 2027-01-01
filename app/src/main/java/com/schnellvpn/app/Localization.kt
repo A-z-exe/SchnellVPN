@@ -500,6 +500,24 @@ private val TRANSLATIONS: Map<String, List<String>> = mapOf(
         "Server dieses Profils öffnen",
         "이 프로필의 서버 열기",
         "このプロファイルのサーバーを開く"
+    ),
+    "سال نو مبارک! 🎉" to listOf(
+        "Happy New Year! 🎉",
+        "Frohes neues Jahr! 🎉",
+        "새해 복 많이 받으세요! 🎉",
+        "あけましておめでとうございます！🎉"
+    ),
+    "سال نو میلادی مبارک! سالی پر از سلامتی، آرامش و اتصال پایدار برایت آرزو می‌کنیم. ❄️" to listOf(
+        "Happy Gregorian New Year! Wishing you a year full of health, peace and a stable connection. ❄️",
+        "Frohes neues Jahr! Wir wünschen dir ein Jahr voller Gesundheit, Ruhe und einer stabilen Verbindung. ❄️",
+        "새해 복 많이 받으세요! 건강과 평안, 안정적인 연결이 가득한 한 해가 되길 바랍니다. ❄️",
+        "あけましておめでとうございます！健康と安心、安定した接続に満ちた一年になりますように。❄️"
+    ),
+    "باشه، ممنون" to listOf(
+        "Okay, thanks",
+        "Okay, danke",
+        "알겠어요, 감사합니다",
+        "わかりました、ありがとう"
     )
 )
 

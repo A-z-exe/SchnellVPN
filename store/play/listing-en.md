@@ -13,8 +13,7 @@ Features:
 • Real connection check — “Connected” only appears after a real request succeeds through the tunnel
 • Mr. Network (🧑‍💻) — the single smart option (on by default): measures every server and joins the fastest; on a drop it automatically fails over to the best replacement and notifies you
 • Trader — when Mr. Network is off: connect only to your chosen server, never switch automatically, and after an internet drop or IP change reconnect only to that same server; the built-in kill switch keeps the internet blocked until the config reconnects
-• National network detection — shows status and guidance; Mr. Network prefers compatible configs (XHTTP/CDN, relay/domain fronting) when needed
-• Offline emergency config with QR — save a trusted config and show its QR even without internet
+• National network detection — shows status and guidance; Mr. Network prefers compatible configs (XHTTP/CDN, relay/domain fronting) when needed, finds a working path first, then picks the config
 • Multiple independent profiles, each with its own servers
 • Split tunneling — choose apps that bypass the VPN
 • Hotspot sharing via a local proxy (no root)
@@ -27,10 +26,15 @@ No account, no email, no ads, no analytics. The app does not collect browsing hi
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
 
+## What's new (1.8.7)
+• New Year theme with gentle snowfall inside the app and a New Year greeting (paused when the app is in the background, near-zero idle cost)
+• Removed the offline emergency config; when filtering is detected, the app first finds a working path to the international internet through a real connectivity test and only then selects the config
+• Stronger Mr. Network bootstrap: compatible exits (XHTTP/CDN, Reality, domain fronting) are tried first with verified data flow before "Connected" is shown
+• Kept: "Trader" with kill switch, national-network guidance, unified protocols and near-zero idle CPU/battery
+
 ## What's new (1.8.6)
 • “Clear Internet” is now “Trader”, with a kill switch: if the protocol fails, internet stays blocked until the config reconnects so your real IP is never exposed
 • Automatic national-network detection with status and guidance; Mr. Network prefers compatible configs (XHTTP/CDN, relay/domain fronting)
-• Offline emergency config: save a trusted config, show its QR without internet, or import it by QR
 • Unified protocol view for Reality, XHTTP/CDN and Hysteria2; automatic protocol selection only in Mr. Network
 • Kept: Speed Test, moment-only animations and near-zero idle CPU/battery
 

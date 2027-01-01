@@ -20,6 +20,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -77,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.journeyapps.barcodescanner.ScanContract
@@ -90,6 +92,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 const val CHECKOUT_URL = "https://a-z-exe.github.io/SchnellVPN/checkout.html"
 const val BOT_URL = "https://t.me/SchnellVPN_Support_bot"
@@ -169,8 +172,6 @@ class MainActivity : ComponentActivity() {
     private var mrNetwork by mutableStateOf(true)
     private var clearInternet by mutableStateOf(false)
     private var nationalNetwork by mutableStateOf(false)
-    private var emergencyLink by mutableStateOf("")
-    private var scanForEmergency = false
     private var tuningProtocol by mutableStateOf(false)
     private var showHotspotInfo by mutableStateOf(false)
     private var hotspotIps by mutableStateOf<List<String>>(emptyList())
@@ -301,13 +302,28 @@ class MainActivity : ComponentActivity() {
         speedOptimize = ProfileManager.loadSpeedOptimize(this)
         clearInternet = ProfileManager.loadClearInternet(this)
         mrNetwork = ProfileManager.loadMrNetwork(this) && !clearInternet
-        emergencyLink = ProfileManager.loadEmergencyConfig(this)
         handleIntentAction(intent)
 
         setContent {
             val colors = if (isDark) DarkColors else LightColors
             val scope = rememberCoroutineScope()
             val lifecycleOwner = LocalLifecycleOwner.current
+            val inNewYearSeason = remember { NewYear.isNewYearSeason() }
+            var showNewYearGreeting by remember { mutableStateOf(false) }
+            var greetingPending by remember {
+                mutableStateOf(
+                    NewYear.shouldShowGreeting(
+                        System.currentTimeMillis(),
+                        ProfileManager.loadNewYearSeen(this@MainActivity)
+                    )
+                )
+            }
+            LaunchedEffect(showSplash) {
+                if (!showSplash && greetingPending) {
+                    showNewYearGreeting = true
+                    greetingPending = false
+                }
+            }
 
             // sync وضعیت اتصال با سرویس — منبع حقیقت: VpnStatus (نه متغیر محلی UI)
             LaunchedEffect(Unit) {
@@ -681,29 +697,6 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             },
                                             nationalNetwork = nationalNetwork,
-                                            emergencyLink = emergencyLink,
-                                            onSaveEmergency = {
-                                                val link = servers.find { it.id == selectedServerId }?.link
-                                                    ?: active?.selectedServer?.link
-                                                if (link.isNullOrBlank() || ServerListOps.isInfoLink(link)) {
-                                                    showToast(scope, "اول یک سرور معتبر انتخاب کن")
-                                                } else {
-                                                    ProfileManager.saveEmergencyConfig(this@MainActivity, link)
-                                                    emergencyLink = link
-                                                    showToast(scope, "کانفیگ انتخابی به‌عنوان اضطراری ذخیره شد")
-                                                }
-                                            },
-                                            onShowEmergencyQr = {
-                                                if (emergencyLink.isNotBlank()) {
-                                                    shareData = ShareData("کانفیگ اضطراری (آفلاین)", emergencyLink)
-                                                }
-                                            },
-                                            onScanEmergencyQr = { startQrScan(forEmergency = true) },
-                                            onClearEmergency = {
-                                                ProfileManager.clearEmergencyConfig(this@MainActivity)
-                                                emergencyLink = ""
-                                                showToast(scope, "کانفیگ اضطراری حذف شد")
-                                            },
                                             onOpenDebug = { showDebug = true }
                                         )
                                     }
@@ -723,6 +716,10 @@ class MainActivity : ComponentActivity() {
                                 )
                                 BottomNav(colors = colors, current = currentTab, onSelect = { currentTab = it })
                             }
+                        }
+
+                        if (inNewYearSeason) {
+                            SnowOverlay(Modifier.fillMaxSize())
                         }
 
                         if (editingServerId >= 0) {
@@ -796,6 +793,19 @@ class MainActivity : ComponentActivity() {
                                     blockTrader()
                                 },
                                 onDismiss = { traderConfirmAction = null }
+                            )
+                        }
+
+                        if (showNewYearGreeting) {
+                            NewYearGreetingDialog(
+                                colors = colors,
+                                onDismiss = {
+                                    showNewYearGreeting = false
+                                    ProfileManager.saveNewYearSeen(
+                                        this@MainActivity,
+                                        NewYear.seasonKey()
+                                    )
+                                }
                             )
                         }
 
@@ -1358,8 +1368,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // ==================== اسکن QR ====================
-    private fun startQrScan(forEmergency: Boolean = false) {
-        scanForEmergency = forEmergency
+    private fun startQrScan() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             return
@@ -1383,14 +1392,7 @@ class MainActivity : ComponentActivity() {
         val text = raw.trim()
         if (text.isEmpty()) return
 
-        val emergencyScan = scanForEmergency
-        scanForEmergency = false
-
         if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) {
-            if (emergencyScan) {
-                showToast(scope, "برای کانفیگ اضطراری باید QR یک کانفیگ مستقیم (مثل vless://) باشد")
-                return
-            }
             importSubscription(scope, text, isInitialLogin = !loggedIn)
             return
         }
@@ -1398,18 +1400,6 @@ class MainActivity : ComponentActivity() {
         val parsed = SubscriptionFetcher.parseContent(text)
         if (parsed.isEmpty()) {
             showToast(scope, "این QR یک کانفیگ یا لینک اشتراک معتبر نیست")
-            return
-        }
-
-        if (emergencyScan) {
-            val link = parsed.firstOrNull { !ServerListOps.isInfoLink(it.link) }?.link
-            if (link.isNullOrBlank()) {
-                showToast(scope, "این QR کانفیگ معتبری برای اضطراری ندارد")
-                return
-            }
-            ProfileManager.saveEmergencyConfig(this, link)
-            emergencyLink = link
-            showToast(scope, "کانفیگ اضطراری از QR ذخیره شد")
             return
         }
 
@@ -1748,7 +1738,15 @@ class MainActivity : ComponentActivity() {
                 connecting = true
                 VpnStatus.setConnecting(true)
             }
-            showToast(scope, "در حال تست سرورها…")
+            // Filtering can start or stop between app launches: re-check the
+            // uplink right before choosing, so on a filtered (national) network
+            // the compatible exits are tested/preferred first.
+            val detectedMode = withContext(Dispatchers.IO) {
+                runCatching { NetworkUtils.probeNetworkMode() }.getOrDefault(NetworkUtils.lastMode)
+            }
+            val filteredNow = detectedMode == "national"
+            nationalNetwork = filteredNow
+            showToast(scope, if (filteredNow) "فیلترینگ شناسایی شد — در حال یافتن مسیر سالم…" else "در حال تست سرورها…")
             val results = measurePings(servers.toList())
             if (results == null) {
                 if (!wasConnected) {
@@ -1769,8 +1767,9 @@ class MainActivity : ComponentActivity() {
                 it.pingMs != null && !PingTester.isLocalLink(it.link) && !ServerListOps.isInfoLink(it.link)
             }
             // On the national network Mr. Network prefers a compatible exit
-            // (XHTTP/CDN/relay) whenever at least one of them answered.
-            val compatibleAlive = if (nationalNetwork) {
+            // (XHTTP/CDN/relay) whenever at least one of them answered. Only
+            // configs whose real data-flow test passed are eligible as "alive".
+            val compatibleAlive = if (filteredNow) {
                 alive.filter { ServerListOps.isNationalCompatible(it.link) }
             } else emptyList()
             val best = (compatibleAlive.ifEmpty { alive }).minByOrNull { it.pingMs ?: Int.MAX_VALUE }
@@ -1779,7 +1778,11 @@ class MainActivity : ComponentActivity() {
                     connecting = false
                     VpnStatus.setConnecting(false)
                 }
-                showToast(scope, "هیچ سروری پاسخ نداد")
+                showToast(
+                    scope,
+                    if (filteredNow) "هیچ مسیر سالمی پیدا نشد — بعداً دوباره تلاش کن"
+                    else "هیچ سروری پاسخ نداد"
+                )
             } else {
                 selectedServerId = best.id
                 syncActiveProfile()
@@ -2904,11 +2907,6 @@ fun SettingsScreen(
     onDeleteProfile: (Int) -> Unit,
     onLogout: () -> Unit,
     nationalNetwork: Boolean = false,
-    emergencyLink: String = "",
-    onSaveEmergency: () -> Unit = {},
-    onShowEmergencyQr: () -> Unit = {},
-    onScanEmergencyQr: () -> Unit = {},
-    onClearEmergency: () -> Unit = {},
     onOpenDebug: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2984,7 +2982,7 @@ fun SettingsScreen(
                         Text("🌐 شبکهٔ ملی شناسایی شد", color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "آقای شبکه کانفیگ‌های سازگار مثل XHTTP/CDN یا رله را در اولویت قرار می‌دهد؛ اگر اتصال برقرار نشد، کانفیگ اضطراری را امتحان کن.",
+                            "آقای شبکه اول یک مسیر سالم پیدا می‌کند و بعد کانفیگ را انتخاب می‌کند؛ کانفیگ‌های سازگار مثل XHTTP/CDN یا رله در اولویت‌اند و اتصال فقط با رسیدن واقعی به اینترنت آزاد تأیید می‌شود.",
                             color = colors.textDim, fontSize = 10.5.sp
                         )
                     }
@@ -3042,35 +3040,6 @@ fun SettingsScreen(
                         .clickable { onShowHotspotInfo() }
                         .padding(horizontal = 14.dp, vertical = 13.dp)
                 )
-            }
-
-            SettingsSectionLabel(colors, "کانفیگ اضطراری (آفلاین)")
-            SettingsGroup(colors) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Text(
-                        "یک کانفیگ مطمئن را ذخیره کن تا بدون اینترنت هم QR آن را ببینی یا با اسکن QR ذخیره‌اش کنی.",
-                        color = colors.textDim, fontSize = 11.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    if (emergencyLink.isNotBlank()) {
-                        Text("کانفیگ اضطراری ذخیره شده است ✓", color = colors.success, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PrimaryButton(colors, "نمایش QR (آفلاین)", onClick = onShowEmergencyQr, modifier = Modifier.weight(1f))
-                            GhostButton(colors, "حذف", onClick = onClearEmergency, modifier = Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GhostButton(colors, "جایگزینی با کانفیگ انتخابی", onClick = onSaveEmergency, modifier = Modifier.weight(1f))
-                            GhostButton(colors, "اسکن QR", onClick = onScanEmergencyQr, modifier = Modifier.weight(1f))
-                        }
-                    } else {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PrimaryButton(colors, "ذخیره کانفیگ انتخابی", onClick = onSaveEmergency, modifier = Modifier.weight(1f))
-                            GhostButton(colors, "اسکن QR", onClick = onScanEmergencyQr, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
             }
 
             SettingsSectionLabel(colors, "بهینه‌سازی سرعت")
@@ -3599,6 +3568,124 @@ fun TraderConfirmDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+    }
+}
+
+// ==================== New Year (snowfall + greeting) ====================
+private data class Snowflake(
+    val x: Float,
+    val startY: Float,
+    val speed: Float,
+    val sway: Float,
+    val phase: Float,
+    val radius: Float,
+    val alpha: Float
+)
+
+/**
+ * بارش برف سبک و تمام‌صفحه روی محتوای برنامه. فقط وقتی Activity در حالت
+ * RESUMED است اجرا می‌شود و لمس/کلیک را نمی‌گیرد.
+ */
+@Composable
+fun SnowOverlay(modifier: Modifier = Modifier) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var active by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            active = event == Lifecycle.Event.ON_RESUME
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (!active) return
+
+    val flakes = remember {
+        val rnd = java.util.Random(2027L)
+        List(40) {
+            Snowflake(
+                x = rnd.nextFloat(),
+                startY = rnd.nextFloat(),
+                speed = if (rnd.nextBoolean()) 1f else 2f,
+                sway = 0.012f + rnd.nextFloat() * 0.032f,
+                phase = rnd.nextFloat() * 2f * Math.PI.toFloat(),
+                radius = 1.3f + rnd.nextFloat() * 2.4f,
+                alpha = 0.30f + rnd.nextFloat() * 0.50f
+            )
+        }
+    }
+    val transition = rememberInfiniteTransition(label = "snow")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "snowFall"
+    )
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val twoPi = 2f * Math.PI.toFloat()
+        for (f in flakes) {
+            val y = ((f.startY + progress * f.speed) % 1f) * h
+            val rawX = f.x + sin(progress * twoPi + f.phase) * f.sway
+            val x = (((rawX % 1f) + 1f) % 1f) * w
+            drawCircle(
+                color = Color.White.copy(alpha = f.alpha * 0.85f),
+                radius = f.radius * density,
+                center = Offset(x, y)
+            )
+        }
+    }
+}
+
+@Composable
+fun NewYearGreetingDialog(colors: AppColors, onDismiss: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier
+                .padding(24.dp)
+                .background(colors.surface, RoundedCornerShape(22.dp))
+                .border(1.dp, colors.accent.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                .clickable(onClick = {})
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("❄️  🎄  ❄️", fontSize = 26.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "سال نو مبارک! 🎉",
+                color = colors.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "سال نو میلادی مبارک! سالی پر از سلامتی، آرامش و اتصال پایدار برایت آرزو می‌کنیم. ❄️",
+                color = colors.textDim,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(18.dp))
+            PrimaryButton(
+                colors,
+                "باشه، ممنون",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

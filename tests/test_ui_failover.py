@@ -152,6 +152,69 @@ def test_disconnect_cancels_recovery(tmp_path, qt_app):
         delete_qt(window)
 
 
+def test_bootstrap_tries_next_exit_when_first_does_not_carry_data(
+    tmp_path, qt_app, monkeypatch
+):
+    servers = [server(1, "primary"), server(2, "backup")]
+    window = make_window(tmp_path, qt_app, servers, bad_links={"vmess://primary"})
+    monkeypatch.setattr(mw, "ping_all", lambda links: [10, 20])
+    try:
+        window._connect_clicked()
+        assert pump(
+            qt_app,
+            lambda: window.state == mw.STATE_CONNECTED and window.current_server.id == 2,
+        )
+        assert window.client.link == "vmess://backup"
+        assert window.store.profile.selected_server_id == 2
+        assert window._failed_servers == set()
+    finally:
+        window.shutdown()
+        delete_qt(window)
+
+
+def test_bootstrap_gives_up_when_every_exit_fails(tmp_path, qt_app, monkeypatch):
+    servers = [server(1, "one"), server(2, "two")]
+    window = make_window(
+        tmp_path, qt_app, servers, bad_links={"vmess://one", "vmess://two"}
+    )
+    monkeypatch.setattr(mw, "ping_all", lambda links: [10, 20])
+    try:
+        window._connect_clicked()
+        assert pump(
+            qt_app, lambda: window.state == mw.STATE_IDLE and not window._busy
+        )
+        assert window._failed_servers == set()
+    finally:
+        window.shutdown()
+        delete_qt(window)
+
+
+def test_bootstrap_prefers_national_compatible_exit(tmp_path, qt_app, monkeypatch):
+    fronted = (
+        "vless://uuid@edge.example.com:443?type=xhttp&security=tls&host=cdn.example.com#x"
+    )
+    plain = VpnServer(
+        id=1,
+        name="plain",
+        label="VLESS",
+        link="vless://uuid@plain.example.com:443?type=tcp&security=tls#p",
+    )
+    xhttp = VpnServer(id=2, name="xhttp", label="VLESS", link=fronted)
+    window = make_window(tmp_path, qt_app, [plain, xhttp])
+    window.pings = {1: 10, 2: 500}
+    window._network_mode = "national"
+    monkeypatch.setattr(mw, "network_mode", lambda timeout=1.0: "national")
+    window._failed_servers = {1}
+    try:
+        nxt = window._bootstrap_next_server()
+        assert nxt is not None and nxt.id == 2
+        window._failed_servers = {1, 2}
+        assert window._bootstrap_next_server() is None
+    finally:
+        window.shutdown()
+        delete_qt(window)
+
+
 def test_bounded_mode_gives_up(tmp_path, qt_app):
     window = make_window(tmp_path, qt_app, [server(1, "dead")], bad_links={"vmess://dead"})
     window.store.set_setting("always_on", False)

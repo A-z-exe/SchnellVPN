@@ -357,7 +357,13 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 }
             } finally {
                 isConnecting.set(false)
-                if (disconnectRequested.get() && isConnected.get()) cleanupResources()
+                // «تریدر» با «فقط قطع کن؛ اینترنت مسدود بماند»: TUN باید باز بماند و
+                // cleanupResources هرگز نباید آن را ببندد (وگرنه IP واقعی لو می‌رود).
+                val keepBlocked = traderBlockRequested &&
+                    ProfileManager.loadClearInternet(this@SchnellVpnService)
+                if (disconnectRequested.get() && isConnected.get() && !keepBlocked) {
+                    cleanupResources()
+                }
             }
         }
     }

@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
-from ..core import admin, notices, speedstats, subscription, updater
+from ..core import admin, newyear, notices, speedstats, subscription, updater
 from ..core.client import TunnelClient
 from ..core.delay import measure_delays
 from ..core.links import endpoint_of
@@ -238,12 +238,14 @@ class MainWindow(QMainWindow):
         self._network_mode = "open"
         self._national_notified = False
         QTimer.singleShot(0, self._detect_network_mode)
+        QTimer.singleShot(600, self._maybe_show_new_year_greeting)
 
     # ------------------------------------------------------------------ layout
 
     def _build_ui(self) -> None:
         root = Backdrop()
         self._backdrop = root
+        self._backdrop.set_new_year(newyear.is_new_year_season())
         self.setCentralWidget(root)
 
         outer = QVBoxLayout(root)
@@ -1272,17 +1274,6 @@ class MainWindow(QMainWindow):
         self.refresh_table()
 
     @staticmethod
-    def _valid_emergency_link(link: str) -> bool:
-        clean = (link or "").strip()
-        if not clean or clean.lower().startswith(("http://", "https://")):
-            return False
-        try:
-            parsed = subscription.parse_content(clean)
-        except Exception:  # noqa: BLE001
-            return False
-        return any(not server.is_info for server in parsed)
-
-    @staticmethod
     def _label_for(link: str) -> str:
         try:
             parsed = subscription.parse_content(link)
@@ -1861,6 +1852,24 @@ class MainWindow(QMainWindow):
             return "done"
         return "unsupported"
 
+    def _maybe_show_new_year_greeting(self) -> None:
+        """Show the Gregorian New Year card once per season (Dec 25 – Jan 7)."""
+        if getattr(self, "_quitting", False):
+            return
+        last_seen = str(self.store.get_setting("new_year_seen", "") or "") or None
+        now = datetime.now()
+        if not newyear.should_show_greeting(now, last_seen):
+            return
+        self.store.set_setting("new_year_seen", newyear.season_key(now))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle(t(self.lang, "new_year_title"))
+        box.setText(t(self.lang, "new_year_message"))
+        ok = box.addButton(t(self.lang, "new_year_ok"), QMessageBox.AcceptRole)
+        box.setDefaultButton(ok)
+        box.setWindowModality(Qt.WindowModal)
+        box.show()
+
     def _show_next_notice(self) -> None:
         if not self._pending_notices:
             return
@@ -1986,6 +1995,9 @@ class MainWindow(QMainWindow):
         seq = self._conn_seq
         self._set_state(STATE_CONNECTING)
         self._set_hint(t(self.lang, "testing_servers"))
+        # Re-check the uplink while pings are being measured: on a filtered
+        # network the compatible exits must be preferred during selection.
+        QTimer.singleShot(0, self._detect_network_mode)
         self._log(f"smart connect: measuring {len(servers)} servers")
         self._start_task(
             lambda: ping_all([s.link for s in servers]),
@@ -2206,6 +2218,33 @@ class MainWindow(QMainWindow):
             self._set_hint(t(self.lang, "reconnecting_attempt", n=self._reconnect_attempt))
             self._schedule_recovery()
             return
+        if self.store.get_setting("mr_network", True):
+            # Mr. Network bootstrap: when filtering blocks the first config,
+            # keep probing the remaining exits (compatible / CDN / domain-
+            # fronted ones first on the national network) through a real
+            # tunnel until one carries data. Only that verified config is
+            # selected; there is no offline fallback config.
+            server = self.current_server or self.store.profile.selected_server
+            if server is not None:
+                self._failed_servers.add(server.id)
+            nxt = self._bootstrap_next_server()
+            if nxt is not None:
+                self._log(
+                    f"mr network bootstrap: {server.name if server else '?'} did not carry data; "
+                    f"trying {nxt.name} ({nxt.label})"
+                )
+                self._set_hint(t(self.lang, "mr_network_bootstrap", name=nxt.name))
+                self._set_state(STATE_CONNECTING)
+                if nxt.id != self.store.profile.selected_server_id:
+                    self.store.select_server(nxt.id)
+                    self.refresh_table()
+                self.current_server = nxt
+                QTimer.singleShot(0, self._connect_async)
+                return
+            self._failed_servers.clear()
+            self._log("mr network bootstrap: every candidate failed to carry data")
+            self._set_hint(t(self.lang, "mr_network_gave_up"))
+            self._mr_notice(t(self.lang, "mr_network_gave_up"))
         self.state = STATE_IDLE
         if self.store.get_setting("mr_network", True):
             QTimer.singleShot(0, self._detect_network_mode)
@@ -2456,6 +2495,22 @@ class MainWindow(QMainWindow):
                 6000,
             )
 
+    def _bootstrap_next_server(self) -> Optional[VpnServer]:
+        """Next exit to probe while looking for a working path on a filtered uplink."""
+        prefer = (
+            (lambda s: national_compatible(s.link))
+            if self._national_prefers_compatible()
+            else None
+        )
+        ranked = rank_servers(
+            self.store.profile.servers,
+            self.pings,
+            self.delays,
+            exclude=self._failed_servers,
+            prefer=prefer,
+        )
+        return ranked[0] if ranked else None
+
     def _recovery_server(self) -> Optional[VpnServer]:
         # Trader is pinned to the user's chosen config; no failover at all.
         if self._trader_on():
@@ -2694,15 +2749,12 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ dialogs
 
     def _open_settings(self) -> None:
-        selected = self.current_server or self.store.profile.selected_server
-        selected_link = selected.link if selected is not None and not selected.is_info else ""
         dialog = SettingsDialog(
             self.lang,
             self.store.settings,
             self,
             version=__version__,
             on_check_updates=self._check_update,
-            selected_link=selected_link,
         )
         if dialog.exec() != QDialog.Accepted:
             return
@@ -2710,21 +2762,9 @@ class MainWindow(QMainWindow):
         language_changed = values["language"] != self.lang
         theme_changed = values["theme"] != self.store.get_setting("theme", "dark")
         trader_was = bool(self.store.get_setting("trader", False))
-        emergency_was = str(self.store.get_setting("emergency_link", "") or "").strip()
-        emergency = str(values.get("emergency_link", "") or "").strip()
-        if emergency and not self._valid_emergency_link(emergency):
-            emergency = ""
-        values["emergency_link"] = emergency
         for key, value in values.items():
             self.store.settings[key] = value
         self.store.save()
-        if emergency != emergency_was:
-            self._set_hint(
-                t(
-                    self.lang,
-                    "emergency_saved_toast" if emergency else "emergency_cleared_toast",
-                )
-            )
         trader_now = bool(values.get("trader", False))
         if trader_now != trader_was:
             if trader_now:
@@ -2811,6 +2851,11 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001 - best effort on exit
             self._log(f"shutdown error: {exc}")
         self.tray.hide()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange and hasattr(self, "_backdrop"):
+            self._backdrop.sync_snow()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._quitting:

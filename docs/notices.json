@@ -2,6 +2,47 @@
   "schema": 1,
   "notices": [
     {
+      "id": "update-to-1-8-7-2026",
+      "level": "info",
+      "platforms": [
+        "android"
+      ],
+      "min_version": "1.7.8",
+      "max_version": "1.8.6",
+      "update": true,
+      "title": {
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۸.۷",
+        "en": "Update to version 1.8.7",
+        "de": "Update auf Version 1.8.7"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۸.۷ تم تازهٔ سال نو با بارش برف ملایم در برنامه و پیام تبریک سال نو را اضافه می‌کند؛ کانفیگ اضطراری آفلاین حذف شده و وقتی فیلترینگ شناسایی شود، برنامه ابتدا با آزمایش واقعی اتصال یک مسیر سالم به اینترنت آزاد پیدا می‌کند و بعد کانفیگ را انتخاب می‌کند. «آقای شبکه» هم خروجی‌های سازگار (XHTTP/CDN، Reality، فرانتینگ) را با بررسی عبور واقعی داده امتحان می‌کند.",
+        "en": "Version 1.8.7 adds a New Year theme with gentle snowfall inside the app and a New Year greeting; the offline emergency config is removed, and when filtering is detected the app first finds a working path to the international internet with a real connectivity test and only then selects the config. Mr. Network also probes compatible exits (XHTTP/CDN, Reality, domain fronting) with real data flow.",
+        "de": "Version 1.8.7 fügt ein Neujahrsdesign mit sanftem Schneefall in der App und einen Neujahrsgruß hinzu; die Offline-Notfallkonfiguration wurde entfernt, und bei erkannter Filterung findet die App zuerst über einen echten Verbindungstest einen funktionierenden Weg ins internationale Internet und wählt erst dann die Konfiguration. Herr Netzwerk prüft kompatible Ausgänge (XHTTP/CDN, Reality, Domain-Fronting) mit echtem Datenfluss."
+      }
+    },
+    {
+      "id": "update-to-1-8-7-windows-2026",
+      "level": "info",
+      "platforms": [
+        "windows",
+        "linux"
+      ],
+      "min_version": "1.7.8",
+      "max_version": "1.8.6",
+      "update": true,
+      "title": {
+        "fa": "به‌روزرسانی به نسخهٔ ۱.۸.۷",
+        "en": "Update to version 1.8.7",
+        "de": "Update auf Version 1.8.7"
+      },
+      "message": {
+        "fa": "نسخهٔ ۱.۸.۷ تم تازهٔ سال نو با بارش برف ملایم در برنامه و پیام تبریک سال نو را اضافه می‌کند؛ کانفیگ اضطراری آفلاین حذف شده و وقتی فیلترینگ شناسایی شود، برنامه ابتدا با آزمایش واقعی اتصال یک مسیر سالم به اینترنت آزاد پیدا می‌کند و بعد کانفیگ را انتخاب می‌کند. «آقای شبکه» هم خروجی‌های سازگار (XHTTP/CDN، Reality، فرانتینگ) را با بررسی عبور واقعی داده امتحان می‌کند.",
+        "en": "Version 1.8.7 adds a New Year theme with gentle snowfall inside the app and a New Year greeting; the offline emergency config is removed, and when filtering is detected the app first finds a working path to the international internet with a real connectivity test and only then selects the config. Mr. Network also probes compatible exits (XHTTP/CDN, Reality, domain fronting) with real data flow.",
+        "de": "Version 1.8.7 fügt ein Neujahrsdesign mit sanftem Schneefall in der App und einen Neujahrsgruß hinzu; die Offline-Notfallkonfiguration wurde entfernt, und bei erkannter Filterung findet die App zuerst über einen echten Verbindungstest einen funktionierenden Weg ins internationale Internet und wählt erst dann die Konfiguration. Herr Netzwerk prüft kompatible Ausgänge (XHTTP/CDN, Reality, Domain-Fronting) mit echtem Datenfluss."
+      }
+    },
+    {
       "id": "update-to-1-8-6-2026",
       "level": "info",
       "platforms": [
