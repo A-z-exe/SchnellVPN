@@ -46,7 +46,7 @@ class Backdrop(QWidget):
 
     # ------------------------------------------------------------------ snow
     def set_new_year(self, enabled: bool) -> None:
-        """Enable/disable the festive snowfall overlay (Dec 25 – Jan 7)."""
+        """Enable/disable the festive snowfall overlay (Dec 25 – Jan 31)."""
         self._new_year = bool(enabled)
         if self._new_year and not self._flakes:
             rnd = random.Random(2027)
@@ -66,19 +66,16 @@ class Backdrop(QWidget):
         self.update()
 
     def sync_snow(self) -> None:
-        """Run the snow timer only while the window is visible and not minimized."""
+        """Keep the snow timer running whenever the New Year theme is enabled.
+
+        The user explicitly asked for snow to stay on even while the window is
+        minimized or in the background, so visibility does not pause it.
+        """
         if not self._new_year:
             self._snow_timer.stop()
             return
-        win = self.window()
-        active = self.isVisible() and (
-            win is None or (win.isVisible() and not win.isMinimized())
-        )
-        if active:
-            if not self._snow_timer.isActive():
-                self._snow_timer.start()
-        else:
-            self._snow_timer.stop()
+        if not self._snow_timer.isActive():
+            self._snow_timer.start()
 
     def _tick_snow(self) -> None:
         self._snow_phase = (self._snow_phase + 0.011) % 1.0
@@ -89,7 +86,7 @@ class Backdrop(QWidget):
         self.sync_snow()
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt override
-        self._snow_timer.stop()
+        # Keep the snowfall timer alive in the background while the season is on.
         super().hideEvent(event)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override

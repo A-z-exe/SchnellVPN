@@ -569,9 +569,14 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                 Log.w(TAG, "Tunnel probe skipped: hev not running (attempt $attempt)")
                 continue
             }
+            val heavy = ProfileManager.loadMrNetwork(this) &&
+                !ProfileManager.loadClearInternet(this) &&
+                (ProfileManager.loadNationalNetwork(this) || NetworkUtils.lastMode == "national")
             val ms = TunnelProbe.probeWithLatency(
                 SOCKS_PORT,
-                if (attempt == 0) 12000 else 4000
+                if (heavy) TunnelProbe.HEAVY_TIMEOUT_MS
+                else if (attempt == 0) 12000 else 4000,
+                heavy = heavy
             )
             if (ms != null && HevBridge.isRunning()) {
                 tunnelMs = ms
@@ -777,7 +782,9 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         val profiles = ProfileStore.load(this)
         val activeId = ProfileStore.loadActiveId(this)
         val profile = profiles.find { it.id == activeId } ?: return null
-        val preferCompatible = ProfileManager.loadMrNetwork(this) && NetworkUtils.lastMode == "national"
+        val preferCompatible = ProfileManager.loadMrNetwork(this) &&
+            !ProfileManager.loadClearInternet(this) &&
+            (NetworkUtils.lastMode == "national" || ProfileManager.loadNationalNetwork(this))
         val next = ServerListOps.nextFailover(profile.servers, oldLink, failoverTried, preferCompatible) ?: return null
         failoverTried.add(oldLink)
         failoverTried.add(next.link)

@@ -56,7 +56,8 @@ object RealDelayTester {
     suspend fun measure(
         context: Context,
         servers: List<VpnServer>,
-        concurrency: Int = 8
+        concurrency: Int = 8,
+        heavy: Boolean = false
     ): Map<Int, Int?>? = withContext(Dispatchers.IO) {
         if (servers.isEmpty()) return@withContext emptyMap()
 
@@ -108,14 +109,19 @@ object RealDelayTester {
             if (!ready && usedPorts.none { canConnect(it) }) return@withContext null
 
             val gate = Semaphore(concurrency)
+            val timeoutMs = if (heavy) TunnelProbe.HEAVY_TIMEOUT_MS else MAX_MS
             val measured = coroutineScope {
                 links.mapIndexed { idx, _ ->
                     async(Dispatchers.IO) {
                         val port = ports[idx] ?: return@async null
                         gate.withPermit {
                             try {
-                                val ms = TunnelProbe.probeWithLatency(port, timeoutMs = MAX_MS)
-                                ms?.toInt()?.takeIf { it in 1..MAX_MS }
+                                val ms = TunnelProbe.probeWithLatency(
+                                    port,
+                                    timeoutMs = timeoutMs,
+                                    heavy = heavy
+                                )
+                                ms?.toInt()?.takeIf { it in 1..timeoutMs }
                             } catch (e: Exception) {
                                 null
                             }

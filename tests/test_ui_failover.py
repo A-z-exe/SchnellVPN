@@ -26,7 +26,9 @@ class FakeClient:
         self.link = ""
         self.stats_server = ""
 
-    def connect(self, link, socks_port, http_port, use_system_proxy, tun=False):
+    def connect(
+        self, link, socks_port, http_port, use_system_proxy, tun=False, heavy=False
+    ):
         if link in self.bad_links:
             raise RuntimeError("boom")
         self.link = link

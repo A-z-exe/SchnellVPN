@@ -29,6 +29,7 @@ object ProfileManager {
     private const val KEY_SPEED_OPTIMIZE = "speed_optimize"
     private const val KEY_MR_NETWORK = "mr_network"
     private const val KEY_CLEAR_INTERNET = "clear_internet"
+    private const val KEY_NATIONAL_NETWORK = "national_network"
     private const val KEY_NEW_YEAR_SEEN = "new_year_seen"
 
     private fun prefs(context: Context): SharedPreferences =
@@ -209,6 +210,17 @@ object ProfileManager {
 
     fun loadClearInternet(context: Context): Boolean =
         prefs(context).getBoolean(KEY_CLEAR_INTERNET, false)
+
+    /**
+     * «نت ملی» دستی: کاربر می‌داند روی شبکهٔ ملی/فیلترشده است و می‌خواهد
+     * «آقای شبکه» با آزمایش واقعی عبور ترافیک سنگین مسیر سالم را پیدا کند.
+     */
+    fun saveNationalNetwork(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NATIONAL_NETWORK, enabled).apply()
+    }
+
+    fun loadNationalNetwork(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_NATIONAL_NETWORK, false)
 
     /** فصلِ آخرین تبریک سال نو که نمایش داده شده (مثلاً ny-2026) تا فقط یک‌بار در هر فصل بیاید. */
     fun saveNewYearSeen(context: Context, seasonKey: String) {

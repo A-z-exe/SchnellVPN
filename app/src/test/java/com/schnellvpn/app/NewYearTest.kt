@@ -9,13 +9,14 @@ import java.util.Calendar
 class NewYearTest {
 
     @Test
-    fun seasonCoversDec25ThroughJan7Only() {
+    fun seasonCoversDec25ThroughJan31Only() {
         assertTrue(NewYear.isNewYearSeason(NewYear.calendarOf(2026, Calendar.DECEMBER, 25)))
         assertTrue(NewYear.isNewYearSeason(NewYear.calendarOf(2026, Calendar.DECEMBER, 31)))
         assertTrue(NewYear.isNewYearSeason(NewYear.calendarOf(2027, Calendar.JANUARY, 1)))
         assertTrue(NewYear.isNewYearSeason(NewYear.calendarOf(2027, Calendar.JANUARY, 7)))
+        assertTrue(NewYear.isNewYearSeason(NewYear.calendarOf(2027, Calendar.JANUARY, 31)))
         assertFalse(NewYear.isNewYearSeason(NewYear.calendarOf(2026, Calendar.DECEMBER, 24)))
-        assertFalse(NewYear.isNewYearSeason(NewYear.calendarOf(2027, Calendar.JANUARY, 8)))
+        assertFalse(NewYear.isNewYearSeason(NewYear.calendarOf(2027, Calendar.FEBRUARY, 1)))
         assertFalse(NewYear.isNewYearSeason(NewYear.calendarOf(2026, Calendar.JUNE, 15)))
     }
 

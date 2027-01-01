@@ -79,6 +79,17 @@ HTTPS_ENDPOINTS = (
     "www.gstatic.com",
     "www.youtube.com",
 )
+# Heavy probes used when the user explicitly enables the national-network mode
+# (or filtering is detected): real HTTPS bodies of several kilobytes must flow
+# twice before an exit is trusted, not just a status line.
+HEAVY_ENDPOINTS = (
+    "https://speed.cloudflare.com/__down?bytes=32768",
+    "https://speed.cloudflare.com/__down?bytes=16384",
+    "https://www.cloudflare.com/",
+)
+HEAVY_TIMEOUT_MS = 12000
+HEAVY_MIN_BYTES = 8192
+HEAVY_MIN_SUCCESSES = 2
 # A real HTTP round trip is slower than a bare ping; keep the ceiling honest
 # but low enough that a sluggish endpoint cannot inflate every server's score.
 # These are used for bare handshakes (a fast, bounded operation). A full HTTP
@@ -175,7 +186,7 @@ def socks5_connect(
 
 
 def _http_get_through_socks(
-    url: str, socks_port: int, timeout: float
+    url: str, socks_port: int, timeout: float, min_body_bytes: int = 0
 ) -> Optional[int]:
     parts = urlsplit(url)
     host = parts.hostname or ""
@@ -185,6 +196,7 @@ def _http_get_through_socks(
         path += "?" + parts.query
 
     started = time.monotonic()
+    deadline = started + timeout
     sock = socks5_connect(host, port, socks_port, timeout)
     try:
         if parts.scheme == "https":
@@ -197,7 +209,25 @@ def _http_get_through_socks(
         )
         sock.sendall(request.encode("ascii"))
         code = _status_code(_read_head(sock))
-        if code is not None and 200 <= code < 400:
+        if code is None:
+            return None
+        if min_body_bytes > 0:
+            if not 200 <= code < 300:
+                return None
+            received = 0
+            while received < min_body_bytes:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                sock.settimeout(max(0.05, left))
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                received += len(chunk)
+            if received < min_body_bytes:
+                return None
+            return max(1, int((time.monotonic() - started) * 1000))
+        if 200 <= code < 400:
             return max(1, int((time.monotonic() - started) * 1000))
         return None
     finally:
@@ -288,6 +318,37 @@ def probe_with_latency(
 
 def probe(socks_port: int = 10808, timeout_ms: int = 1200) -> bool:
     return probe_with_latency(socks_port, timeout_ms) is not None
+
+
+def probe_heavy(
+    socks_port: int = 10808, timeout_ms: int = HEAVY_TIMEOUT_MS
+) -> Optional[int]:
+    """Heavy real-traffic check for the national / filtered network mode.
+
+    Downloads real HTTPS response bodies of at least ``HEAVY_MIN_BYTES`` from
+    ``HEAVY_ENDPOINTS`` and only succeeds after ``HEAVY_MIN_SUCCESSES`` such
+    exchanges, so a half-working path that opens a socket or returns headers
+    without carrying data is rejected. The total time never exceeds
+    ``timeout_ms``.
+    """
+    deadline = time.monotonic() + timeout_ms / 1000
+    successes = 0
+    for url in HEAVY_ENDPOINTS:
+        left = deadline - time.monotonic()
+        if left < 0.5:
+            break
+        per = min(left, 5.0)
+        try:
+            latency = _http_get_through_socks(
+                url, socks_port, per, min_body_bytes=HEAVY_MIN_BYTES
+            )
+        except (OSError, ssl.SSLError, ValueError):
+            latency = None
+        if latency is not None:
+            successes += 1
+            if successes >= HEAVY_MIN_SUCCESSES:
+                return latency
+    return None
 
 
 def _http_get_via_proxy(url: str, proxy_port: int, timeout: float) -> Optional[int]:

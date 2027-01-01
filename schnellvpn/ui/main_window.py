@@ -45,7 +45,14 @@ from ..core.delay import measure_delays
 from ..core.links import endpoint_of
 from ..core.models import VpnServer
 from ..core.links import national_compatible
-from ..core.netprobe import network_mode, ping_all, probe_https_proxy, probe_with_latency
+from ..core.netprobe import (
+    HEAVY_TIMEOUT_MS,
+    network_mode,
+    ping_all,
+    probe_heavy,
+    probe_https_proxy,
+    probe_with_latency,
+)
 from ..core.runner import XrayProcess, find_binary, is_admin
 from ..core.selection import rank_servers
 from ..core.store import Store
@@ -2077,9 +2084,10 @@ class MainWindow(QMainWindow):
             self._set_hint(t(self.lang, "connecting_to", name=server.name))
         self._log(f"connecting to {server.name} ({server.label})")
 
+        heavy = self._national_prefers_compatible()
         self._start_task(
             lambda: self.client.connect(
-                server.link, socks, http, use_proxy, tun=use_tun
+                server.link, socks, http, use_proxy, tun=use_tun, heavy=heavy
             ),
             lambda latency: self._connect_done(seq, server, int(latency)),
             lambda exc: self._connect_error(seq, exc),
@@ -2346,6 +2354,12 @@ class MainWindow(QMainWindow):
             latency = probe_https_proxy(http, 2500)
             if latency is not None:
                 return True, latency
+            if self._national_prefers_compatible():
+                # National/filtered mode: require real multi-KB traffic so a
+                # header-only or half-open path is not reported as healthy.
+                heavy = probe_heavy(socks, HEAVY_TIMEOUT_MS)
+                if heavy is not None:
+                    return True, heavy
             # Use a generous per-endpoint slice here: this is a "is the tunnel
             # still alive" check, not a latency measurement. A short slice
             # (used by the delay test) made slow-but-working servers look dead
@@ -2666,10 +2680,18 @@ class MainWindow(QMainWindow):
             return f"{hours:02d}:{minutes:02d}:{secs:02d}"
         return f"{minutes:02d}:{secs:02d}"
 
+    def _national_mode_active(self) -> bool:
+        """True when the national-network setting or detection applies."""
+        return bool(
+            self.store.get_setting("national_network", False)
+            or getattr(self, "_network_mode", "open") == "national"
+        )
+
     def _national_prefers_compatible(self) -> bool:
         return (
             self.store.get_setting("mr_network", True)
-            and getattr(self, "_network_mode", "open") == "national"
+            and not self.store.get_setting("trader", False)
+            and self._national_mode_active()
         )
 
     def _detect_network_mode(self) -> None:
@@ -2697,7 +2719,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "network_chip"):
             return
         if self.store.get_setting("mr_network", True):
-            if getattr(self, "_network_mode", "open") == "national":
+            if self._national_mode_active():
                 self.network_chip.setText(t(self.lang, "national_network_chip"))
                 self.network_chip.setToolTip(t(self.lang, "national_network_hint"))
             else:
@@ -2762,6 +2784,12 @@ class MainWindow(QMainWindow):
         language_changed = values["language"] != self.lang
         theme_changed = values["theme"] != self.store.get_setting("theme", "dark")
         trader_was = bool(self.store.get_setting("trader", False))
+        # National-network invariants: it needs Mr. Network and excludes Trader.
+        if values.get("national_network"):
+            values["mr_network"] = True
+            values["trader"] = False
+        if not values.get("mr_network") or values.get("trader"):
+            values["national_network"] = False
         for key, value in values.items():
             self.store.settings[key] = value
         self.store.save()

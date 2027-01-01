@@ -39,6 +39,21 @@ object TunnelProbe {
     )
 
     /**
+     * اهداف «کاوش سنگین» برای شبکهٔ ملی/فیلترشده: پاسخ واقعی بدنهٔ HTTPS
+     * (چند کیلوبایت داده) دانلود می‌شود تا فقط باز شدن سوکت یا هدر پاسخ
+     * ملاک نباشد. دو تبادل موفق لازم است تا یک مسیر نصفه‌کاره «سالم» اعلام نشود.
+     */
+    private val HEAVY_ENDPOINTS = listOf(
+        HttpTarget("speed.cloudflare.com", 443, "/__down?bytes=32768"),
+        HttpTarget("speed.cloudflare.com", 443, "/__down?bytes=16384"),
+        HttpTarget("www.cloudflare.com", 443, "/")
+    )
+
+    internal const val HEAVY_TIMEOUT_MS = 12000
+    private const val HEAVY_MIN_BYTES = 8192
+    private const val HEAVY_MIN_SUCCESSES = 2
+
+    /**
      * «تأخیر واقعی» فقط با یک درخواست HTTPS کامل از داخل تونل اندازه‌گیری می‌شود.
      *
      * قبلاً اگر HTTPS جواب نمی‌داد یک TCP CONNECT خالی از داخل SOCKS زده
@@ -60,13 +75,70 @@ object TunnelProbe {
      * اگر تونل کار کند، تأخیر واقعی (میلی‌ثانیه) را برمی‌گرداند؛ در غیر این صورت null.
      * کل زمان صرف‌شده هرگز از [timeoutMs] بیشتر نمی‌شود.
      */
-    fun probeWithLatency(socksPort: Int, timeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS): Long? {
+    fun probeWithLatency(
+        socksPort: Int,
+        timeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS,
+        heavy: Boolean = false
+    ): Long? {
         val deadline = System.nanoTime() + timeoutMs.toLong() * 1_000_000L
 
         // ۱) یک درخواست HTTPS واقعی از داخل تونل (سریع‌ترین هدف اول)
         //    هر هدف سهم محدودی از بودجه دارد تا یک هدف مسدود کل بودجه را نبلعد؛
         //    ولی برای بودجه‌های بزرگ‌تر (اتصال/Real Delay) سهم هر هدف بیشتر است
         //    تا handshake سرد روی موبایل ایران الکی Timeout نشود.
+        if (heavy) {
+            // کاوش سنگین: باید دست‌کم دو تبادل واقعی با بدنهٔ چند کیلوبایتی
+            // از داخل تونل موفق شود تا مسیر «سالم» اعلام شود.
+            var successes = 0
+            var lastLatency: Long? = null
+            for (target in HEAVY_ENDPOINTS) {
+                val left = remainingMs(deadline)
+                if (left < 600) break
+                val perTry = minOf(left, 5000)
+                val started = System.nanoTime()
+                val attemptDeadline = started + perTry.toLong() * 1_000_000L
+                try {
+                    socks5Connect(socksPort, target.host, target.port, perTry).use { tunnel ->
+                        val tls = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                            .createSocket(tunnel, target.host, target.port, true) as SSLSocket
+                        tls.use { ssl ->
+                            ssl.useClientMode = true
+                            val params = ssl.sslParameters
+                            params.endpointIdentificationAlgorithm = "HTTPS"
+                            if (!isIpLiteral(target.host)) {
+                                params.serverNames = listOf(SNIHostName(target.host))
+                            }
+                            ssl.sslParameters = params
+                            ssl.soTimeout = remainingMs(attemptDeadline).coerceAtLeast(1)
+                            ssl.startHandshake()
+
+                            val request = "GET ${target.path} HTTP/1.1\r\n" +
+                                "Host: ${target.host}\r\n" +
+                                "User-Agent: SchnellVPN\r\n" +
+                                "Accept: */*\r\n" +
+                                "Connection: close\r\n\r\n"
+                            ssl.outputStream.write(request.toByteArray(Charsets.US_ASCII))
+                            ssl.outputStream.flush()
+
+                            val statusLine = readStatusLine(ssl, attemptDeadline)
+                            val code = parseHttpStatusCode(statusLine)
+                            if (code != null && code in 200..299) {
+                                val body = readBodyBytes(ssl, attemptDeadline, HEAVY_MIN_BYTES)
+                                if (body >= HEAVY_MIN_BYTES) {
+                                    successes++
+                                    lastLatency = elapsedMs(started)
+                                    if (successes >= HEAVY_MIN_SUCCESSES) return lastLatency
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // سراغ اندپوینت بعدی می‌رویم
+                }
+            }
+            return null
+        }
+
         val perTarget = if (timeoutMs >= 4000) minOf(timeoutMs / 2, 4000) else 1500
         for (target in HTTP_ENDPOINTS) {
             val left = remainingMs(deadline)
@@ -110,6 +182,22 @@ object TunnelProbe {
         }
 
         return null
+    }
+
+    /** Reads up to [minBytes] response body bytes; returns how many were received. */
+    private fun readBodyBytes(socket: Socket, deadline: Long, minBytes: Int): Int {
+        val input = socket.getInputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        while (total < minBytes) {
+            val left = remainingMs(deadline)
+            if (left <= 0) break
+            socket.soTimeout = left.coerceAtLeast(1)
+            val r = input.read(buf)
+            if (r < 0) break
+            total += r
+        }
+        return total
     }
 
     fun probe(socksPort: Int, timeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS): Boolean =

@@ -172,6 +172,9 @@ class MainActivity : ComponentActivity() {
     private var mrNetwork by mutableStateOf(true)
     private var clearInternet by mutableStateOf(false)
     private var nationalNetwork by mutableStateOf(false)
+    // «نت ملی» دستی از تنظیمات: مستقل از تشخیص خودکار، آقای شبکه را مجبور
+    // می‌کند مسیر سالم را با کاوش ترافیک سنگین روی شبکهٔ ملی پیدا کند.
+    private var nationalMode by mutableStateOf(false)
     private var tuningProtocol by mutableStateOf(false)
     private var showHotspotInfo by mutableStateOf(false)
     private var hotspotIps by mutableStateOf<List<String>>(emptyList())
@@ -302,6 +305,10 @@ class MainActivity : ComponentActivity() {
         speedOptimize = ProfileManager.loadSpeedOptimize(this)
         clearInternet = ProfileManager.loadClearInternet(this)
         mrNetwork = ProfileManager.loadMrNetwork(this) && !clearInternet
+        nationalMode = ProfileManager.loadNationalNetwork(this) && mrNetwork && !clearInternet
+        if (nationalMode != ProfileManager.loadNationalNetwork(this)) {
+            ProfileManager.saveNationalNetwork(this, nationalMode)
+        }
         handleIntentAction(intent)
 
         setContent {
@@ -475,7 +482,7 @@ class MainActivity : ComponentActivity() {
                                             isDark = isDark,
                                             mrNetwork = mrNetwork,
                                             clearInternet = clearInternet,
-                                            nationalNetwork = nationalNetwork,
+                                            nationalNetwork = nationalNetwork || nationalMode,
                                             profiles = profiles,
                                             activeProfileId = activeProfileId,
                                             onSwitchProfile = { switchProfile(it) },
@@ -623,6 +630,10 @@ class MainActivity : ComponentActivity() {
                                             onToggleMrNetwork = {
                                                 mrNetwork = !mrNetwork
                                                 ProfileManager.saveMrNetwork(this@MainActivity, mrNetwork)
+                                                if (!mrNetwork && nationalMode) {
+                                                    nationalMode = false
+                                                    ProfileManager.saveNationalNetwork(this@MainActivity, false)
+                                                }
                                                 if (mrNetwork && clearInternet) {
                                                     clearInternet = false
                                                     ProfileManager.saveClearInternet(this@MainActivity, false)
@@ -638,9 +649,31 @@ class MainActivity : ComponentActivity() {
                                                         mrNetwork = false
                                                         ProfileManager.saveMrNetwork(this@MainActivity, false)
                                                     }
+                                                    if (nationalMode) {
+                                                        nationalMode = false
+                                                        ProfileManager.saveNationalNetwork(this@MainActivity, false)
+                                                    }
                                                     showToast(scope, "تریدر روشن شد — فقط به سرور انتخابی وصل می‌شود و در قطعی، اینترنت مسدود می‌ماند")
                                                 } else {
                                                     showToast(scope, "تریدر خاموش شد")
+                                                }
+                                            },
+                                            nationalMode = nationalMode,
+                                            onToggleNationalMode = {
+                                                nationalMode = !nationalMode
+                                                ProfileManager.saveNationalNetwork(this@MainActivity, nationalMode)
+                                                if (nationalMode) {
+                                                    if (!mrNetwork) {
+                                                        mrNetwork = true
+                                                        ProfileManager.saveMrNetwork(this@MainActivity, true)
+                                                    }
+                                                    if (clearInternet) {
+                                                        clearInternet = false
+                                                        ProfileManager.saveClearInternet(this@MainActivity, false)
+                                                    }
+                                                    showToast(scope, "نت ملی روشن شد — آقای شبکه مسیر سالم را با آزمایش ترافیک سنگین پیدا می‌کند")
+                                                } else {
+                                                    showToast(scope, "نت ملی خاموش شد")
                                                 }
                                             },
                                             tuningProtocol = tuningProtocol,
@@ -1026,6 +1059,10 @@ class MainActivity : ComponentActivity() {
                 if (value !is Boolean) return "ignored"
                 mrNetwork = value
                 ProfileManager.saveMrNetwork(this, value)
+                if (!value && nationalMode) {
+                    nationalMode = false
+                    ProfileManager.saveNationalNetwork(this, false)
+                }
                 if (value && clearInternet) {
                     clearInternet = false
                     ProfileManager.saveClearInternet(this, false)
@@ -1036,9 +1073,31 @@ class MainActivity : ComponentActivity() {
                 if (value !is Boolean) return "ignored"
                 clearInternet = value
                 ProfileManager.saveClearInternet(this, value)
-                if (value && mrNetwork) {
-                    mrNetwork = false
-                    ProfileManager.saveMrNetwork(this, false)
+                if (value) {
+                    if (mrNetwork) {
+                        mrNetwork = false
+                        ProfileManager.saveMrNetwork(this, false)
+                    }
+                    if (nationalMode) {
+                        nationalMode = false
+                        ProfileManager.saveNationalNetwork(this, false)
+                    }
+                }
+                "done"
+            }
+            "national_network" -> {
+                if (value !is Boolean) return "ignored"
+                nationalMode = value
+                ProfileManager.saveNationalNetwork(this, value)
+                if (value) {
+                    if (!mrNetwork) {
+                        mrNetwork = true
+                        ProfileManager.saveMrNetwork(this, true)
+                    }
+                    if (clearInternet) {
+                        clearInternet = false
+                        ProfileManager.saveClearInternet(this, false)
+                    }
                 }
                 "done"
             }
@@ -1569,9 +1628,12 @@ class MainActivity : ComponentActivity() {
      * اگر هسته‌ی موقت بالا نیامد یک‌بار دیگر تلاش می‌شود و در صورت شکست
      * `null` برمی‌گردد تا فراخوان خطا نشان دهد و از پینگ‌های قبلی استفاده نکند.
      */
-    private suspend fun measurePings(list: List<VpnServer>): Map<Int, Int?>? {
+    private suspend fun measurePings(
+        list: List<VpnServer>,
+        heavy: Boolean = false
+    ): Map<Int, Int?>? {
         repeat(2) { attempt ->
-            val real = RealDelayTester.measure(this, list)
+            val real = RealDelayTester.measure(this, list, heavy = heavy)
             if (real != null) return real
             if (attempt == 0) delay(350)
         }
@@ -1744,10 +1806,10 @@ class MainActivity : ComponentActivity() {
             val detectedMode = withContext(Dispatchers.IO) {
                 runCatching { NetworkUtils.probeNetworkMode() }.getOrDefault(NetworkUtils.lastMode)
             }
-            val filteredNow = detectedMode == "national"
+            val filteredNow = detectedMode == "national" || nationalMode
             nationalNetwork = filteredNow
             showToast(scope, if (filteredNow) "فیلترینگ شناسایی شد — در حال یافتن مسیر سالم…" else "در حال تست سرورها…")
-            val results = measurePings(servers.toList())
+            val results = measurePings(servers.toList(), heavy = filteredNow)
             if (results == null) {
                 if (!wasConnected) {
                     connecting = false
@@ -2906,6 +2968,8 @@ fun SettingsScreen(
     onSwitchProfile: (Int) -> Unit,
     onDeleteProfile: (Int) -> Unit,
     onLogout: () -> Unit,
+    nationalMode: Boolean = false,
+    onToggleNationalMode: () -> Unit = {},
     nationalNetwork: Boolean = false,
     onOpenDebug: () -> Unit
 ) {
@@ -2976,7 +3040,15 @@ fun SettingsScreen(
                     clearInternet,
                     onToggleClearInternet
                 )
-                if (nationalNetwork) {
+                SettingsDivider(colors)
+                SettingRow(
+                    colors,
+                    "نت ملی (دور زدن فیلترینگ با آقای شبکه)",
+                    "برای اینترنت ملی/فیلترشده: آقای شبکه مسیر سالم را با آزمایش واقعی ترافیک سنگین پیدا می‌کند و کانفیگ‌های سازگار (XHTTP/CDN/رله) را در اولویت قرار می‌دهد",
+                    nationalMode,
+                    onToggleNationalMode
+                )
+                if (nationalNetwork || nationalMode) {
                     SettingsDivider(colors)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("🌐 شبکهٔ ملی شناسایی شد", color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
@@ -3584,24 +3656,11 @@ private data class Snowflake(
 )
 
 /**
- * بارش برف سبک و تمام‌صفحه روی محتوای برنامه. فقط وقتی Activity در حالت
- * RESUMED است اجرا می‌شود و لمس/کلیک را نمی‌گیرد.
+ * بارش برف سبک و تمام‌صفحه روی محتوای برنامه. تا وقتی تم سال نو فعال است
+ * حتی در پس‌زمینه هم روشن می‌ماند و لمس/کلیک را نمی‌گیرد.
  */
 @Composable
 fun SnowOverlay(modifier: Modifier = Modifier) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var active by remember {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-    }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            active = event == Lifecycle.Event.ON_RESUME
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    if (!active) return
-
     val flakes = remember {
         val rnd = java.util.Random(2027L)
         List(40) {

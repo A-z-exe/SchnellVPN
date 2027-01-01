@@ -8,7 +8,9 @@ from typing import Optional
 from .config import HTTP_PORT, SOCKS_PORT, build_config
 from .killswitch import KillSwitch
 from .links import LinkError, endpoint_of, is_info_link
+from .netprobe import probe_heavy as _probe_heavy
 from .netprobe import (
+    HEAVY_TIMEOUT_MS,
     WARMUP_MS,
     free_port,
     free_port_pair,
@@ -83,6 +85,7 @@ class TunnelClient:
         use_system_proxy: bool = True,
         probe_timeout: int = 15000,
         tun: bool = False,
+        heavy: bool = False,
     ) -> int:
         if self.runner.running:
             if self.kill_switch.active:
@@ -148,6 +151,16 @@ class TunnelClient:
             detail = self.runner.logs(3000).strip()
             self.runner.stop()
             raise TunnelError("probe_failed", detail)
+
+        if heavy:
+            # National / filtered mode: require two real HTTPS body downloads
+            # (several KB each) through the tunnel before declaring success.
+            heavy_latency = _probe_heavy(socks, HEAVY_TIMEOUT_MS)
+            if heavy_latency is None:
+                detail = self.runner.logs(3000).strip()
+                self.runner.stop()
+                raise TunnelError("probe_failed", detail)
+            latency = heavy_latency
 
         # The socks probe above warmed the mux link; 8 s is a safety net for
         # the (rare) case where the idle link was closed in between.

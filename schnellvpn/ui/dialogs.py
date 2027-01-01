@@ -285,6 +285,9 @@ class SettingsDialog(BaseDialog):
         self.always_on.setChecked(bool(settings.get("always_on", True)))
         self.mr_network = QCheckBox(self.tr_("mr_network_setting"))
         self.mr_network.setChecked(bool(settings.get("mr_network", True)))
+        self.national = QCheckBox(self.tr_("national_mode_setting"))
+        self.national.setChecked(bool(settings.get("national_network", False)))
+        self.national.setToolTip(self.tr_("national_mode_hint"))
         self.trader = QCheckBox(self.tr_("trader_setting"))
         self.trader.setChecked(bool(settings.get("trader", False)))
         self.trader.setToolTip(self.tr_("trader_hint"))
@@ -299,6 +302,7 @@ class SettingsDialog(BaseDialog):
         form.addRow("", self.smart_connect)
         form.addRow("", self.always_on)
         form.addRow("", self.mr_network)
+        form.addRow("", self.national)
         form.addRow("", self.trader)
         layout.addLayout(form)
         self._sync_proxy_enable()
@@ -412,6 +416,7 @@ class SettingsDialog(BaseDialog):
             "smart_connect": self.smart_connect.isChecked(),
             "always_on": self.always_on.isChecked(),
             "mr_network": self.mr_network.isChecked(),
+            "national_network": self.national.isChecked(),
             "trader": self.trader.isChecked(),
         }
 

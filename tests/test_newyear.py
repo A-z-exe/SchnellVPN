@@ -3,13 +3,14 @@ from datetime import datetime
 from schnellvpn.core import newyear
 
 
-def test_season_covers_dec25_through_jan7_only():
+def test_season_covers_dec25_through_jan31_only():
     assert newyear.is_new_year_season(datetime(2026, 12, 25, 12))
     assert newyear.is_new_year_season(datetime(2026, 12, 31, 23, 59))
     assert newyear.is_new_year_season(datetime(2027, 1, 1, 0, 0))
     assert newyear.is_new_year_season(datetime(2027, 1, 7, 23, 59))
+    assert newyear.is_new_year_season(datetime(2027, 1, 31, 23, 59))
     assert not newyear.is_new_year_season(datetime(2026, 12, 24, 12))
-    assert not newyear.is_new_year_season(datetime(2027, 1, 8, 0, 0))
+    assert not newyear.is_new_year_season(datetime(2027, 2, 1, 0, 0))
     assert not newyear.is_new_year_season(datetime(2026, 6, 15, 12))
 
 

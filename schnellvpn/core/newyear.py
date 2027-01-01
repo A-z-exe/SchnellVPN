@@ -1,4 +1,4 @@
-"""Gregorian New Year season helpers (Dec 25 – Jan 7, once per season).
+"""Gregorian New Year season helpers (Dec 25 – Jan 31, once per season).
 
 The desktop window uses these pure helpers to decide when to draw the
 in-app snowfall and when to show the New Year greeting card. Keeping the
@@ -13,7 +13,7 @@ from typing import Optional
 
 def is_new_year_season(now: Optional[datetime] = None) -> bool:
     now = now or datetime.now()
-    return (now.month == 12 and now.day >= 25) or (now.month == 1 and now.day <= 7)
+    return (now.month == 12 and now.day >= 25) or (now.month == 1 and now.day <= 31)
 
 
 def season_key(now: Optional[datetime] = None) -> str:

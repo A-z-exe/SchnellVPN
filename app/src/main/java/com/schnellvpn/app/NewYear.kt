@@ -5,7 +5,7 @@ import java.util.TimeZone
 
 /**
  * Gregorian New Year helpers: the in-app snowfall and greeting run from
- * December 25 through January 7 inclusive and appear once per season.
+ * December 25 through January 31 inclusive and appear once per season.
  * Pure JVM so it can be unit-tested without Android classes.
  */
 object NewYear {
@@ -14,7 +14,7 @@ object NewYear {
         val month = now.get(Calendar.MONTH)
         val day = now.get(Calendar.DAY_OF_MONTH)
         return (month == Calendar.DECEMBER && day >= 25) ||
-            (month == Calendar.JANUARY && day <= 7)
+            (month == Calendar.JANUARY && day <= 31)
     }
 
     /** Stable id for the season, e.g. "ny-2026" covers Dec 2026 and Jan 2027. */
