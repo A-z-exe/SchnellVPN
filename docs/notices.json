@@ -43,44 +43,44 @@
       }
     },
     {
-      "id": "update-to-1-8-7-2026",
-      "level": "info",
+      "id": "update-to-1-8-8-2027",
+      "level": "warning",
       "platforms": [
         "android"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.8.6",
+      "max_version": "1.8.7",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۸.۷",
-        "en": "Update to version 1.8.7",
-        "de": "Update auf Version 1.8.7"
+        "fa": "به‌روزرسانی الزامی به نسخهٔ ۱.۸.۸",
+        "en": "Update to version 1.8.8",
+        "de": "Update auf Version 1.8.8"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۸.۷ تم تازهٔ سال نو با بارش برف ملایم در برنامه و پیام تبریک سال نو را اضافه می‌کند؛ کانفیگ اضطراری آفلاین حذف شده و وقتی فیلترینگ شناسایی شود، برنامه ابتدا با آزمایش واقعی اتصال یک مسیر سالم به اینترنت آزاد پیدا می‌کند و بعد کانفیگ را انتخاب می‌کند. «آقای شبکه» هم خروجی‌های سازگار (XHTTP/CDN، Reality، فرانتینگ) را با بررسی عبور واقعی داده امتحان می‌کند.",
-        "en": "Version 1.8.7 adds a New Year theme with gentle snowfall inside the app and a New Year greeting; the offline emergency config is removed, and when filtering is detected the app first finds a working path to the international internet with a real connectivity test and only then selects the config. Mr. Network also probes compatible exits (XHTTP/CDN, Reality, domain fronting) with real data flow.",
-        "de": "Version 1.8.7 fügt ein Neujahrsdesign mit sanftem Schneefall in der App und einen Neujahrsgruß hinzu; die Offline-Notfallkonfiguration wurde entfernt, und bei erkannter Filterung findet die App zuerst über einen echten Verbindungstest einen funktionierenden Weg ins internationale Internet und wählt erst dann die Konfiguration. Herr Netzwerk prüft kompatible Ausgänge (XHTTP/CDN, Reality, Domain-Fronting) mit echtem Datenfluss."
+        "fa": "نسخهٔ ۱.۸.۸ مشکل اتصال ویندوز با کانفیگ‌های XHTTP+XMUX و Reality در فیلترینگ شدید را برطرف می‌کند و DNS مقاوم، کش اشتراک و اعلان‌ها و پروب‌های موازی را اضافه می‌کند. لطفاً همین حالا با دکمهٔ «به‌روزرسانی» نسخهٔ تازه را نصب کنید. این پیام برای همهٔ کاربران نسخه‌های ۱.۷.۸ تا ۱.۸.۷ نمایش داده می‌شود و همهٔ بهبودهای ۱.۸.۷ (تم برفی تا ۳۱ ژانویه، «نت ملی»، «تریدر» با کیل‌سوئیچ) حفظ شده است.",
+        "en": "Version 1.8.8 fixes Windows connecting with XHTTP+XMUX and Reality configs under severe filtering and adds resilient DNS bootstrap, cached subscriptions/notices, and parallel probes. Please tap Update now to install the new build. This notice is shown to users on versions 1.7.8 through 1.8.7, and all 1.8.7 improvements (snow theme through January 31, National Network, Trader kill switch) are kept.",
+        "de": "Version 1.8.8 behebt die Windows-Verbindung mit XHTTP+XMUX- und Reality-Konfigurationen bei starker Filterung und ergänzt robustes DNS-Bootstrap, zwischengespeicherte Abos/Hinweise und parallele Prüfungen. Bitte tippe jetzt auf Aktualisieren, um den neuen Build zu installieren. Dieser Hinweis erscheint für Versionen 1.7.8 bis 1.8.7; alle Verbesserungen aus 1.8.7 (Schneedesign bis 31. Januar, Nationales Netz, Trader-Kill-Switch) bleiben erhalten."
       }
     },
     {
-      "id": "update-to-1-8-7-windows-2026",
-      "level": "info",
+      "id": "update-to-1-8-8-windows-2027",
+      "level": "warning",
       "platforms": [
         "windows",
         "linux"
       ],
       "min_version": "1.7.8",
-      "max_version": "1.8.6",
+      "max_version": "1.8.7",
       "update": true,
       "title": {
-        "fa": "به‌روزرسانی به نسخهٔ ۱.۸.۷",
-        "en": "Update to version 1.8.7",
-        "de": "Update auf Version 1.8.7"
+        "fa": "به‌روزرسانی الزامی به نسخهٔ ۱.۸.۸",
+        "en": "Update to version 1.8.8",
+        "de": "Update auf Version 1.8.8"
       },
       "message": {
-        "fa": "نسخهٔ ۱.۸.۷ تم تازهٔ سال نو با بارش برف ملایم در برنامه و پیام تبریک سال نو را اضافه می‌کند؛ کانفیگ اضطراری آفلاین حذف شده و وقتی فیلترینگ شناسایی شود، برنامه ابتدا با آزمایش واقعی اتصال یک مسیر سالم به اینترنت آزاد پیدا می‌کند و بعد کانفیگ را انتخاب می‌کند. «آقای شبکه» هم خروجی‌های سازگار (XHTTP/CDN، Reality، فرانتینگ) را با بررسی عبور واقعی داده امتحان می‌کند.",
-        "en": "Version 1.8.7 adds a New Year theme with gentle snowfall inside the app and a New Year greeting; the offline emergency config is removed, and when filtering is detected the app first finds a working path to the international internet with a real connectivity test and only then selects the config. Mr. Network also probes compatible exits (XHTTP/CDN, Reality, domain fronting) with real data flow.",
-        "de": "Version 1.8.7 fügt ein Neujahrsdesign mit sanftem Schneefall in der App und einen Neujahrsgruß hinzu; die Offline-Notfallkonfiguration wurde entfernt, und bei erkannter Filterung findet die App zuerst über einen echten Verbindungstest einen funktionierenden Weg ins internationale Internet und wählt erst dann die Konfiguration. Herr Netzwerk prüft kompatible Ausgänge (XHTTP/CDN, Reality, Domain-Fronting) mit echtem Datenfluss."
+        "fa": "نسخهٔ ۱.۸.۸ مشکل اتصال ویندوز با کانفیگ‌های XHTTP+XMUX و Reality در فیلترینگ شدید را برطرف می‌کند و DNS مقاوم، کش اشتراک و اعلان‌ها و پروب‌های موازی را اضافه می‌کند. لطفاً همین حالا با دکمهٔ «به‌روزرسانی» نسخهٔ تازه را نصب کنید. این پیام برای همهٔ کاربران نسخه‌های ۱.۷.۸ تا ۱.۸.۷ نمایش داده می‌شود و همهٔ بهبودهای ۱.۸.۷ (تم برفی تا ۳۱ ژانویه، «نت ملی»، «تریدر» با کیل‌سوئیچ) حفظ شده است.",
+        "en": "Version 1.8.8 fixes Windows connecting with XHTTP+XMUX and Reality configs under severe filtering and adds resilient DNS bootstrap, cached subscriptions/notices, and parallel probes. Please tap Update now to install the new build. This notice is shown to users on versions 1.7.8 through 1.8.7, and all 1.8.7 improvements (snow theme through January 31, National Network, Trader kill switch) are kept.",
+        "de": "Version 1.8.8 behebt die Windows-Verbindung mit XHTTP+XMUX- und Reality-Konfigurationen bei starker Filterung und ergänzt robustes DNS-Bootstrap, zwischengespeicherte Abos/Hinweise und parallele Prüfungen. Bitte tippe jetzt auf Aktualisieren, um den neuen Build zu installieren. Dieser Hinweis erscheint für Versionen 1.7.8 bis 1.8.7; alle Verbesserungen aus 1.8.7 (Schneedesign bis 31. Januar, Nationales Netz, Trader-Kill-Switch) bleiben erhalten."
       }
     },
     {

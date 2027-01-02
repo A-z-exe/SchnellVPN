@@ -26,6 +26,11 @@ No account, no email, no ads, no analytics. The app does not collect browsing hi
 
 SchnellVPN is open source under the MIT License. The Play build updates through Google Play and does not sell subscriptions inside the app.
 
+## What's new (1.8.8)
+• Fixed Windows connecting with XHTTP+XMUX and Reality configs under severe filtering: blocked foreign probes no longer stop the connection, and "Connected" is shown only after real data flows
+• Resilient DNS bootstrap and startup, cached subscriptions/notices, and parallel probes for faster connecting
+• Support for reinstalling the refreshed build from the update notice, keeping all 1.8.7 improvements (snow theme through January 31, National Network, Trader kill switch)
+
 ## What's new (1.8.7)
 • New Year theme with gentle snowfall inside the app and a New Year greeting (paused when the app is in the background, near-zero idle cost)
 • Removed the offline emergency config; when filtering is detected, the app first finds a working path to the international internet through a real connectivity test and only then selects the config

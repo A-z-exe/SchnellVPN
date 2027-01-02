@@ -101,3 +101,29 @@ def test_notices_include_new_year_greeting_for_current_version():
             assert item["max_version"] == "1.8.7"
             assert set(item["title"]) >= {"fa", "en", "de"}
             assert set(item["message"]) >= {"fa", "en", "de"}
+
+
+def test_notices_push_remote_update_to_1_8_8():
+    import json
+    from pathlib import Path
+
+    from schnellvpn.core.notices import parse
+
+    path = Path(__file__).resolve().parents[1] / "docs" / "notices.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+
+    for platform in ("android", "windows", "linux"):
+        old = parse(payload, "1.8.7", platform)
+        updates = [item for item in old if item.update]
+        assert [item.id for item in updates] == [
+            "update-to-1-8-8-2027"
+            if platform == "android"
+            else "update-to-1-8-8-windows-2027"
+        ]
+        assert parse(payload, "1.8.8", platform) == []
+        for item in payload["notices"]:
+            if item["id"].startswith("update-to-1-8-8"):
+                assert item["max_version"] == "1.8.7"
+                assert set(item["title"]) >= {"fa", "en", "de"}
+                assert set(item["message"]) >= {"fa", "en", "de"}
+                assert "1.8.8" in item["title"]["en"]
