@@ -10,6 +10,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
+from .bootstrap_dns import resolve_ipv4_resilient
 from .config import build_delay_probe_config
 from .links import endpoint_of, is_info_link, is_local_link
 from .models import VpnServer
@@ -17,7 +18,6 @@ from .netprobe import (
     WARMUP_MS,
     free_base_port,
     probe_with_latency,
-    resolve_ipv4,
 )
 from .runner import XrayError, XrayProcess
 
@@ -58,7 +58,7 @@ def _resolved_hosts(links: list[str]) -> dict[str, str]:
 
     resolved: dict[str, str] = {}
     with ThreadPoolExecutor(max_workers=min(16, len(hosts))) as pool:
-        for host, ip in zip(hosts, pool.map(resolve_ipv4, hosts)):
+        for host, ip in zip(hosts, pool.map(resolve_ipv4_resilient, hosts)):
             if ip:
                 resolved[host] = ip
     return resolved

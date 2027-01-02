@@ -35,7 +35,12 @@ object TunnelProbe {
     private val HTTP_ENDPOINTS = listOf(
         HttpTarget("www.gstatic.com", 443, "/generate_204"),   // هدف استاندارد تست تأخیر
         HttpTarget("cp.cloudflare.com", 443, "/generate_204"),
-        HttpTarget("1.1.1.1", 443, "/")                        // بدون نیاز به DNS
+        HttpTarget("1.1.1.1", 443, "/"),                       // بدون نیاز به DNS
+        HttpTarget("www.google.com", 443, "/generate_204"),
+        HttpTarget("www.wikipedia.org", 443, "/"),
+        HttpTarget("www.microsoft.com", 443, "/"),
+        HttpTarget("www.apple.com", 443, "/library/test/success.html"),
+        HttpTarget("detectportal.firefox.com", 443, "/success.txt")
     )
 
     /**
@@ -46,7 +51,9 @@ object TunnelProbe {
     private val HEAVY_ENDPOINTS = listOf(
         HttpTarget("speed.cloudflare.com", 443, "/__down?bytes=32768"),
         HttpTarget("speed.cloudflare.com", 443, "/__down?bytes=16384"),
-        HttpTarget("www.cloudflare.com", 443, "/")
+        HttpTarget("www.cloudflare.com", 443, "/"),
+        HttpTarget("www.wikipedia.org", 443, "/"),
+        HttpTarget("www.microsoft.com", 443, "/")
     )
 
     internal const val HEAVY_TIMEOUT_MS = 12000

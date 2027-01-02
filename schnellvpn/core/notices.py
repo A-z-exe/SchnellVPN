@@ -12,13 +12,16 @@ import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Optional
 
 from . import updater
+from .runner import app_data_dir
 
 NOTICES_URL = "https://a-z-exe.github.io/SchnellVPN/notices.json"
 USER_AGENT = "SchnellVPN-Notice"
 MAX_BYTES = 256 * 1024
+CACHE_NAME = "notices_cache.json"
 
 
 @dataclass(frozen=True)
@@ -121,25 +124,55 @@ def localized(text: dict[str, str], lang: str) -> str:
     return next(iter(text.values()), "")
 
 
+def _cache_path(cache_path: Optional[Path] = None) -> Path:
+    return Path(cache_path) if cache_path else app_data_dir() / CACHE_NAME
+
+
+def _load_cached_payload(cache_path: Optional[Path] = None) -> Any:
+    try:
+        return json.loads(_cache_path(cache_path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+
+
+def _save_cached_payload(payload: bytes, cache_path: Optional[Path] = None) -> None:
+    try:
+        path = _cache_path(cache_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_bytes(payload)
+        temp.replace(path)
+    except OSError:
+        pass
+
+
 def fetch(
     version: str,
     platform: Optional[str] = None,
     timeout: float = 2.5,
+    cache_path: Optional[Path] = None,
 ) -> list[Notice]:
-    """Notices for this build; an unreachable or bad page means none."""
+    """Notices for this build; an unreachable or bad page falls back to the
+    last successful payload and otherwise means none (fail-open)."""
     request = urllib.request.Request(
         NOTICES_URL,
         headers={"User-Agent": f"{USER_AGENT}/{version}", "Accept": "application/json"},
     )
+    data: Any = None
     try:
         with updater._open(request, timeout) as response:
             payload = response.read(MAX_BYTES + 1)
-    except (urllib.error.URLError, OSError, ValueError):
-        return []
-    if len(payload) > MAX_BYTES:
-        return []
-    try:
+        if len(payload) > MAX_BYTES:
+            raise ValueError("notice payload too large")
         data = json.loads(payload.decode("utf-8", "replace"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return []
+        if isinstance(data, dict):
+            _save_cached_payload(payload, cache_path)
+    except (
+        urllib.error.URLError,
+        OSError,
+        ValueError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+    ):
+        data = _load_cached_payload(cache_path)
     return parse(data, version, platform or platform_name())

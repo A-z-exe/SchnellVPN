@@ -67,17 +67,26 @@ HTTP_ENDPOINTS = (
     "http://1.1.1.1/",
     "https://www.gstatic.com/generate_204",
     "http://neverssl.com/",
+    "https://www.google.com/generate_204",
+    "https://www.wikipedia.org/",
+    "https://www.microsoft.com/",
+    "https://www.apple.com/library/test/success.html",
+    "http://detectportal.firefox.com/success.txt",
 )
 # Plain HTTP so a TLS-blocking server is not reported as a broken inbound.
 PROXY_ENDPOINTS = (
     "http://cp.cloudflare.com/generate_204",
     "http://neverssl.com/",
+    "http://detectportal.firefox.com/success.txt",
 )
 # Real https destinations for the strict check. The first host is a cheap,
-# widely reachable endpoint; the second is what people actually open.
+# widely reachable endpoint; the next are what people actually open.
 HTTPS_ENDPOINTS = (
     "www.gstatic.com",
     "www.youtube.com",
+    "www.wikipedia.org",
+    "www.google.com",
+    "www.microsoft.com",
 )
 # Heavy probes used when the user explicitly enables the national-network mode
 # (or filtering is detected): real HTTPS bodies of several kilobytes must flow
@@ -86,6 +95,8 @@ HEAVY_ENDPOINTS = (
     "https://speed.cloudflare.com/__down?bytes=32768",
     "https://speed.cloudflare.com/__down?bytes=16384",
     "https://www.cloudflare.com/",
+    "https://www.wikipedia.org/",
+    "https://www.microsoft.com/",
 )
 HEAVY_TIMEOUT_MS = 12000
 HEAVY_MIN_BYTES = 8192
@@ -511,28 +522,115 @@ def ping_all(links: list[str], concurrency: int = 8) -> list[Optional[int]]:
         return list(pool.map(ping_link, links))
 
 
+# Several independent anycast/global endpoints on different ports: blocking
+# 1.1.1.1:443 alone must not make an open internet look like the national
+# whitelist (which would push users onto relay-only configs needlessly).
+FOREIGN_PROBES = (
+    ("1.1.1.1", 443),
+    ("8.8.8.8", 53),
+    ("1.1.1.1", 80),
+    ("8.8.8.8", 443),
+    ("9.9.9.9", 443),
+    ("9.9.9.9", 53),
+    ("208.67.222.222", 443),
+    ("94.140.14.14", 443),
+    ("4.2.2.1", 53),
+    ("8.26.56.26", 53),
+    ("64.6.64.6", 53),
+    ("1.0.0.1", 443),
+)
+
+
+def tcp_reachable(host: str, port: int, timeout: float = 1.5) -> bool:
+    """True when a plain TCP handshake to ``host:port`` succeeds in time."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _any_tcp_reachable(targets, timeout: float) -> bool:
+    """Probe every target concurrently; return on the first success.
+
+    The old sequential loop could spend 12 x 1.5 s = 18 s under filtering
+    before deciding there was "no internet", stalling the connect button.
+    A shared event bounds the whole check to one ``timeout``.
+    """
+    done = threading.Event()
+
+    def worker(host: str, port: int) -> None:
+        if tcp_reachable(host, port, timeout):
+            done.set()
+
+    for host, port in targets:
+        threading.Thread(
+            target=worker,
+            args=(host, port),
+            daemon=True,
+            name="schnellvpn-netprobe",
+        ).start()
+    return done.wait(max(0.05, timeout))
+
+
 def internet_available(timeout: float = 1.5) -> bool:
-    for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
-        try:
-            with socket.create_connection((host, port), timeout=timeout):
-                return True
-        except OSError:
-            continue
-    return False
+    return _any_tcp_reachable(FOREIGN_PROBES, timeout)
 
 
 # Domestic sites that stay reachable on the national (whitelist) network.
-DOMESTIC_HOSTS = ("www.aparat.com", "www.digikala.com", "www.snapp.ir")
+DOMESTIC_HOSTS = (
+    "www.aparat.com",
+    "www.digikala.com",
+    "www.snapp.ir",
+    "www.torob.com",
+    "www.balad.ir",
+)
+
+
+def _domestic_host_reachable(host: str, deadline: float, timeout: float) -> bool:
+    left = deadline - time.monotonic()
+    if left < 0.1:
+        return False
+    if tcp_reachable(host, 443, min(left, timeout)):
+        return True
+    # If the OS resolver is poisoned/down, resolve over DoH/cache and dial
+    # the resulting IP directly (the TLS SNI stays the domain name).
+    left = deadline - time.monotonic()
+    if left < 0.3:
+        return False
+    try:
+        from .bootstrap_dns import resolve_ipv4_resilient
+
+        ip = resolve_ipv4_resilient(host, timeout=min(1.5, left))
+    except Exception:  # noqa: BLE001 - detection is best effort
+        ip = None
+    if not ip:
+        return False
+    left = deadline - time.monotonic()
+    return left > 0.1 and tcp_reachable(ip, 443, min(left, timeout))
 
 
 def domestic_available(timeout: float = 1.5) -> bool:
+    """True when any domestic site answers (name or DoH-resolved IP).
+
+    All hosts are probed concurrently and the whole check is bounded, so a
+    blocked/poisoned resolver cannot stall national-network detection.
+    """
+    done = threading.Event()
+    deadline = time.monotonic() + max(1.5, timeout * 2)
+
+    def worker(host: str) -> None:
+        if _domestic_host_reachable(host, deadline, timeout):
+            done.set()
+
     for host in DOMESTIC_HOSTS:
-        try:
-            with socket.create_connection((host, 443), timeout=timeout):
-                return True
-        except OSError:
-            continue
-    return False
+        threading.Thread(
+            target=worker,
+            args=(host,),
+            daemon=True,
+            name="schnellvpn-domestic",
+        ).start()
+    return done.wait(max(0.05, deadline - time.monotonic()))
 
 
 def network_mode(timeout: float = 1.5) -> str:

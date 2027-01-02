@@ -26,6 +26,7 @@ object NoticeFetcher {
     private const val URL_JSON = "https://a-z-exe.github.io/SchnellVPN/notices.json"
     private const val PREFS = "schnellvpn_notices"
     private const val KEY_SEEN = "seen"
+    private const val KEY_CACHE = "cache_body"
     private const val MAX_BYTES = 256 * 1024
 
     private fun prefs(context: Context) =
@@ -44,7 +45,7 @@ object NoticeFetcher {
             .filter { it.id !in known }
     }
 
-    private fun fetch(context: Context): List<AppNotice> {
+    private fun download(context: Context): String? {
         val conn = URL(URL_JSON).openConnection() as HttpURLConnection
         conn.connectTimeout = 2_000
         conn.readTimeout = 3_000
@@ -53,7 +54,7 @@ object NoticeFetcher {
             "SchnellVPN/${UpdateManager.currentVersion(context)}"
         )
         conn.setRequestProperty("Accept", "application/json")
-        val body = try {
+        return try {
             conn.inputStream.use { input ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(16 * 1024)
@@ -61,14 +62,26 @@ object NoticeFetcher {
                     val read = input.read(buf)
                     if (read <= 0) break
                     out.write(buf, 0, read)
-                    if (out.size() > MAX_BYTES) return emptyList()
+                    if (out.size() > MAX_BYTES) return null
                 }
                 String(out.toByteArray(), Charsets.UTF_8)
             }
         } finally {
             conn.disconnect()
         }
-        return parse(context, body)
+    }
+
+    private fun fetch(context: Context): List<AppNotice> {
+        val body = try {
+            download(context).also { fresh ->
+                if (fresh != null) {
+                    prefs(context).edit().putString(KEY_CACHE, fresh).apply()
+                }
+            }
+        } catch (e: Exception) {
+            null
+        } ?: prefs(context).getString(KEY_CACHE, null) ?: return emptyList()
+        return runCatching { parse(context, body) }.getOrDefault(emptyList())
     }
 
     /** Parses a `{"notices":[...]}` document; the admin Worker uses the same shape. */

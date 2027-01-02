@@ -89,13 +89,27 @@ object UpdateManager {
         return false
     }
 
-    // Play build has no GitHub APK updater (Play policy).
-    suspend fun checkForUpdate(context: Context): UpdateInfo? {
-        if (BuildConfig.DISTRIBUTION_PLAY) return null
-        return checkForUpdateFromGitHub(context)
+    /** True when both versions refer to the same release (e.g. refreshed build). */
+    fun isSameVersion(remote: String, current: String): Boolean {
+        val a = versionParts(remote)
+        val b = versionParts(current)
+        if (a.isEmpty() || b.isEmpty()) return false
+        for (i in 0 until maxOf(a.size, b.size)) {
+            if (a.getOrElse(i) { 0 } != b.getOrElse(i) { 0 }) return false
+        }
+        return true
     }
 
-    private suspend fun checkForUpdateFromGitHub(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+    // Play build has no GitHub APK updater (Play policy).
+    suspend fun checkForUpdate(context: Context, allowSame: Boolean = false): UpdateInfo? {
+        if (BuildConfig.DISTRIBUTION_PLAY) return null
+        return checkForUpdateFromGitHub(context, allowSame)
+    }
+
+    private suspend fun checkForUpdateFromGitHub(
+        context: Context,
+        allowSame: Boolean = false
+    ): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
             val conn = URL(API_URL).openConnection() as HttpURLConnection
             conn.connectTimeout = 2_000
@@ -107,7 +121,10 @@ object UpdateManager {
 
             val obj = JSONObject(body)
             val tag = obj.optString("tag_name", "")
-            if (!isNewer(tag, currentVersion(context))) return@withContext null
+            val current = currentVersion(context)
+            if (!isNewer(tag, current) && !(allowSame && isSameVersion(tag, current))) {
+                return@withContext null
+            }
 
             val assets = obj.optJSONArray("assets") ?: return@withContext null
             val apkAssets = ArrayList<JSONObject>()

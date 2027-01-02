@@ -1589,7 +1589,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ updates
 
-    def _check_update(self) -> None:
+    def _check_update(self, _checked: bool = False, *, allow_same: bool = False) -> None:
         if not self.update_action.isEnabled():
             return
         if updater.is_store_packaged():
@@ -1599,7 +1599,7 @@ class MainWindow(QMainWindow):
         self.update_action.setEnabled(False)
         self._set_hint(t(self.lang, "checking_update"))
         self._start_task(
-            lambda: updater.check(__version__),
+            lambda: updater.check(__version__, allow_same=allow_same),
             self._update_checked,
             self._update_check_failed,
         )
@@ -1902,7 +1902,9 @@ class MainWindow(QMainWindow):
                 self._notice_box = None
             box.deleteLater()
             if update_button is not None and button is update_button:
-                QTimer.singleShot(0, self._check_update)
+                # A notice can ask users on the current version to reinstall
+                # the refreshed build of the same release.
+                QTimer.singleShot(0, lambda: self._check_update(allow_same=True))
             QTimer.singleShot(400, self._show_next_notice)
 
         box.buttonClicked.connect(finished)

@@ -13,8 +13,18 @@ import java.util.Collections
 
 object NetworkUtils {
 
-    private val FOREIGN_PROBES = arrayOf("1.1.1.1" to 443, "8.8.8.8" to 53)
-    private val DOMESTIC_HOSTS = arrayOf("www.aparat.com", "www.digikala.com", "www.snapp.ir")
+    // Multiple independent global endpoints/ports: blocking one port or one
+    // anycast IP must not make open internet look like the national whitelist.
+    private val FOREIGN_PROBES = arrayOf(
+        "1.1.1.1" to 443, "8.8.8.8" to 53, "1.1.1.1" to 80, "8.8.8.8" to 443,
+        "9.9.9.9" to 443, "9.9.9.9" to 53, "208.67.222.222" to 443,
+        "94.140.14.14" to 443, "4.2.2.1" to 53, "8.26.56.26" to 53,
+        "64.6.64.6" to 53, "1.0.0.1" to 443
+    )
+    private val DOMESTIC_HOSTS = arrayOf(
+        "www.aparat.com", "www.digikala.com", "www.snapp.ir",
+        "www.torob.com", "www.balad.ir"
+    )
 
     /** Pure classification used by tests and the probes below. */
     fun classifyNetwork(foreignOk: Boolean, domesticOk: Boolean): String = when {

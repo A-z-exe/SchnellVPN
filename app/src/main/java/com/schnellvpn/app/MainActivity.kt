@@ -958,7 +958,7 @@ class MainActivity : ComponentActivity() {
         scope.launch {
             if (updateState is UpdateUiState.Checking || updateState is UpdateUiState.Downloading) return@launch
             updateState = UpdateUiState.Checking
-            val info = UpdateManager.checkForUpdate(this@MainActivity)
+            val info = UpdateManager.checkForUpdate(this@MainActivity, allowSame = true)
             updateState = if (info == null) UpdateUiState.Idle else UpdateUiState.Available(info)
             if (info == null) {
                 showToast(scope, "نسخه‌ی جدیدی موجود نیست")

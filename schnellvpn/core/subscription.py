@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import gzip
+import http.client
 import json
+import socket
+import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any, Optional
 
+from . import vault
+from .bootstrap_dns import resolve_ipv4_resilient
 from .links import (
     LinkError,
     b64decode_loose,
@@ -17,10 +25,12 @@ from .links import (
     parse_outbound,
 )
 from .models import VpnServer
+from .runner import app_data_dir
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
 SCHEMES = ("vless://", "vmess://", "trojan://", "ss://")
+CACHE_MAX_AGE = 14 * 24 * 3600.0
 
 
 def _starts_with_known_scheme(text: str) -> bool:
@@ -182,8 +192,124 @@ def _label_of(outbound: dict[str, Any]) -> str:
     return protocol.upper()
 
 
-def fetch(sub_url: str) -> list[VpnServer]:
-    return parse_content(_download_text(sub_url))
+def _cache_file(cache_path: Optional[Path] = None) -> Path:
+    return Path(cache_path) if cache_path else app_data_dir() / "subscription_cache.json"
+
+
+def _load_cache(cache_path: Optional[Path] = None) -> dict[str, dict[str, Any]]:
+    path = _cache_file(cache_path)
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = vault.unseal_json(text, path.parent)
+    except Exception:  # noqa: BLE001 - cache is best effort
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, dict)}
+
+
+def _save_cache(
+    url: str, body: str, cache_path: Optional[Path] = None
+) -> None:
+    path = _cache_file(cache_path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        cache = _load_cache(path)
+        cache[url] = {"body": body, "ts": time.time()}
+        sealed = vault.seal_json(cache, path.parent)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(sealed, encoding="utf-8")
+        temp.replace(path)
+    except Exception:  # noqa: BLE001 - cache is best effort
+        pass
+
+
+def cached_text(
+    url: str, cache_path: Optional[Path] = None, allow_stale: bool = True
+) -> Optional[str]:
+    entry = _load_cache(cache_path).get((url or "").strip())
+    if not isinstance(entry, dict):
+        return None
+    body = entry.get("body")
+    if not isinstance(body, str) or not body.strip():
+        return None
+    if not allow_stale:
+        try:
+            ts = float(entry.get("ts", 0))
+        except (TypeError, ValueError):
+            return None
+        if not (0 <= time.time() - ts <= CACHE_MAX_AGE):
+            return None
+    return body
+
+
+def fetch(sub_url: str, cache_path: Optional[Path] = None) -> list[VpnServer]:
+    """Download a subscription; on failure use the last successful body.
+
+    Under heavy filtering the subscription host is often blocked or its DNS
+    poisoned, while the servers themselves keep working. Keeping a sealed
+    last-good copy lets the app refresh from cache instead of showing an
+    empty list. Only non-empty successful downloads replace the cache.
+    """
+    try:
+        text = _download_text(sub_url)
+    except (ValueError, OSError, urllib.error.URLError):
+        fallback = cached_text(sub_url, cache_path)
+        if fallback is not None:
+            return parse_content(fallback)
+        raise
+    if text.strip():
+        _save_cache(sub_url.strip(), text, cache_path)
+    return parse_content(text)
+
+
+def _pinned_https_get(
+    url: str, ip: str, timeout: float
+) -> tuple[int, dict[str, str], bytes]:
+    """HTTPS GET pinned to an IP resolved over DoH; Host/SNI stay the domain.
+
+    Uses ``http.client.HTTPResponse`` for proper HTTP/1.1 framing (chunked
+    transfer encoding, Content-Length, gzip) while the TCP socket itself is
+    opened to the pinned IP.
+    """
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    port = parts.port or 443
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    host_header = host if port == 443 else f"{host}:{port}"
+    context = ssl.create_default_context()
+    with socket.create_connection((ip, port), timeout=timeout) as raw:
+        raw.settimeout(timeout)
+        with context.wrap_socket(raw, server_hostname=host) as tls:
+            request = (
+                f"GET {path} HTTP/1.1\r\nHost: {host_header}\r\n"
+                "User-Agent: SchnellVPN-Windows/0.1\r\n"
+                "Accept: */*\r\nConnection: close\r\n\r\n"
+            )
+            tls.sendall(request.encode("ascii"))
+            tls.settimeout(timeout)
+            response = http.client.HTTPResponse(tls)
+            try:
+                response.begin()
+                status = response.status
+                headers = {
+                    str(name).lower(): str(value)
+                    for name, value in response.getheaders()
+                }
+                body = response.read(MAX_BYTES + 64 * 1024)
+            finally:
+                try:
+                    response.close()
+                except Exception:  # noqa: BLE001 - socket may already be gone
+                    pass
+    if headers.get("content-encoding", "").strip().lower() == "gzip" and body:
+        try:
+            body = gzip.decompress(body)
+        except (OSError, EOFError):
+            pass
+    return status, headers, body
 
 
 def _download_text(url: str) -> str:
@@ -195,28 +321,54 @@ def _download_text(url: str) -> str:
     for _ in range(MAX_REDIRECTS + 1):
         if not current.lower().startswith(("http://", "https://")):
             raise ValueError("Only http/https links are supported")
-        request = urllib.request.Request(
-            current, headers={"User-Agent": "SchnellVPN-Windows/0.1"}
-        )
-        try:
-            response = opener.open(request, timeout=15)
-        except urllib.error.HTTPError as exc:
-            if 300 <= exc.code <= 399:
-                location = exc.headers.get("Location")
-                if not location:
-                    raise ValueError("Redirect without Location") from exc
-                current = urllib.parse.urljoin(current, location)
-                continue
-            raise ValueError(f"HTTP {exc.code}") from exc
-        except urllib.error.URLError as exc:
-            raise ValueError(f"Network error: {exc.reason}") from exc
+        parts = urllib.parse.urlsplit(current)
+        host = parts.hostname or ""
+        port = parts.port or (443 if parts.scheme == "https" else 80)
 
-        with response:
-            if not 200 <= response.status < 300:
-                raise ValueError(f"HTTP {response.status}")
-            data = response.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
-            raise ValueError("Subscription is too large")
+        # Prefer a DoH-pinned https connection so a poisoned ISP resolver
+        # cannot break fetching while the subscription host itself is reachable.
+        data: Optional[bytes] = None
+        if parts.scheme == "https" and host:
+            ip = resolve_ipv4_resilient(host)
+            if ip:
+                try:
+                    status, headers, body = _pinned_https_get(current, ip, 15)
+                except (OSError, ssl.SSLError, http.client.HTTPException):
+                    status, headers, body = 0, {}, b""
+                if 300 <= status <= 399 and headers.get("location"):
+                    current = urllib.parse.urljoin(current, headers["location"])
+                    continue
+                if 200 <= status < 300:
+                    if len(body) > MAX_BYTES:
+                        raise ValueError("Subscription is too large")
+                    data = body
+                # A non-2xx pinned reply (CDN / fingerprint / host policy) falls
+                # through to the standard opener before giving up.
+
+        if data is None:
+            request = urllib.request.Request(
+                current, headers={"User-Agent": "SchnellVPN-Windows/0.1"}
+            )
+            try:
+                response = opener.open(request, timeout=15)
+            except urllib.error.HTTPError as exc:
+                if 300 <= exc.code <= 399:
+                    location = exc.headers.get("Location")
+                    if not location:
+                        raise ValueError("Redirect without Location") from exc
+                    current = urllib.parse.urljoin(current, location)
+                    continue
+                raise ValueError(f"HTTP {exc.code}") from exc
+            except urllib.error.URLError as exc:
+                raise ValueError(f"Network error: {exc.reason}") from exc
+
+            with response:
+                if not 200 <= response.status < 300:
+                    raise ValueError(f"HTTP {response.status}")
+                data = response.read(MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                raise ValueError("Subscription is too large")
+
         return data.decode("utf-8", "replace")
     raise ValueError("Too many redirects")
 

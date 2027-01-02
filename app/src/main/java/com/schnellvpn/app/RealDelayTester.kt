@@ -79,8 +79,10 @@ object RealDelayTester {
         if (links.isEmpty()) return@withContext result
 
         val basePort = findFreeBasePort(links.size) ?: return@withContext null
+        val hosts = links.mapNotNull { XrayConfigBuilder.endpointOf(it)?.first }
+        val resolvedHosts = ResilientDns.resolveAll(context, hosts)
         val (config, ports) = try {
-            XrayConfigBuilder.buildDelayProbeConfig(links, basePort)
+            XrayConfigBuilder.buildDelayProbeConfig(links, basePort, resolvedHosts)
         } catch (e: Exception) {
             Log.w(TAG, "delay config failed: ${e.message}")
             return@withContext null

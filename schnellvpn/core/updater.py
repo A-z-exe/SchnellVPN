@@ -153,7 +153,10 @@ def _checksum_url(assets: list[dict], asset_name: str) -> Optional[str]:
     return None
 
 
-def pick_release(releases: list[dict], current: str) -> Optional[UpdateInfo]:
+def pick_release(
+    releases: list[dict], current: str, allow_same: bool = False
+) -> Optional[UpdateInfo]:
+    current_parts = version_parts(current)
     for release in releases:
         if release.get("draft"):
             continue
@@ -161,7 +164,9 @@ def pick_release(releases: list[dict], current: str) -> Optional[UpdateInfo]:
         if asset is None:
             continue
         tag = str(release.get("tag_name") or "")
-        if not is_newer(tag, current):
+        tag_parts = version_parts(tag)
+        same = bool(tag_parts) and tag_parts == current_parts
+        if not is_newer(tag, current) and not (allow_same and same):
             continue
         asset_name = str(asset.get("name") or "")
         url = str(asset.get("browser_download_url") or "")
@@ -220,8 +225,14 @@ def _open(request: urllib.request.Request, timeout: float):
     raise error  # type: ignore[misc]
 
 
-def check(current_version: str, timeout: float = 4.0) -> Optional[UpdateInfo]:
-    """Newest Windows release newer than `current_version`, else None."""
+def check(
+    current_version: str, timeout: float = 4.0, allow_same: bool = False
+) -> Optional[UpdateInfo]:
+    """Newest Windows release newer than `current_version`, else None.
+
+    With ``allow_same`` the matching release tag also counts, so an update
+    notice can reinstall a refreshed build without bumping the version.
+    """
     request = urllib.request.Request(
         RELEASES_URL,
         headers={
@@ -242,7 +253,7 @@ def check(current_version: str, timeout: float = 4.0) -> Optional[UpdateInfo]:
         raise RuntimeError("bad release list") from exc
     if not isinstance(releases, list):
         raise RuntimeError("bad release list")
-    info = pick_release(releases, current_version)
+    info = pick_release(releases, current_version, allow_same=allow_same)
     if info is not None and not info.url:
         return None
     return info

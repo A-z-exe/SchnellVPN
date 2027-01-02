@@ -44,4 +44,12 @@ class UpdateAssetTest {
         assertNull(UpdateManager.pickApk(emptyList(), listOf("arm64-v8a")))
         assertNull(UpdateManager.pickApk(listOf("SchnellVPN-1.6.0-x86.apk"), listOf("arm64-v8a")))
     }
+
+    @Test
+    fun same_version_detection_for_refreshed_release() {
+        assertEquals(true, UpdateManager.isSameVersion("v1.8.7", "1.8.7"))
+        assertEquals(true, UpdateManager.isSameVersion("1.8.7.0", "1.8.7"))
+        assertEquals(false, UpdateManager.isSameVersion("v1.8.8", "1.8.7"))
+        assertEquals(false, UpdateManager.isSameVersion("", "1.8.7"))
+    }
 }

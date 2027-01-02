@@ -41,7 +41,14 @@ object SubscriptionFetcher {
         val etag = if (cachedBody != null) prefs.getString("etag_$key", null) else null
         val lastModified = if (cachedBody != null) prefs.getString("lm_$key", null) else null
 
-        val downloaded = download(url, etag, lastModified)
+        val downloaded = try {
+            download(url, etag, lastModified)
+        } catch (e: Exception) {
+            // Offline / blocked subscription server: keep working from the last
+            // encrypted copy instead of showing an empty list.
+            if (cachedBody != null) return parseContent(cachedBody)
+            throw e
+        }
         val body = when {
             downloaded != null -> {
                 cacheDir.mkdirs()

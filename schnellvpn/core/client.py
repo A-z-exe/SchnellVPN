@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
+from .bootstrap_dns import resolve_ipv4_resilient
 from .config import HTTP_PORT, SOCKS_PORT, build_config
 from .killswitch import KillSwitch
 from .links import LinkError, endpoint_of, is_info_link
@@ -12,6 +13,7 @@ from .netprobe import probe_heavy as _probe_heavy
 from .netprobe import (
     HEAVY_TIMEOUT_MS,
     WARMUP_MS,
+    domestic_available,
     free_port,
     free_port_pair,
     internet_available,
@@ -20,7 +22,7 @@ from .netprobe import (
     probe_https_proxy,
     probe_with_latency,
     public_ip,
-    resolve_ipv4,
+    tcp_reachable,
 )
 from .runner import XrayError, XrayProcess
 from .sysproxy import SystemProxy, restore_stale
@@ -96,15 +98,29 @@ class TunnelClient:
                 self.disconnect()
         if is_info_link(link):
             raise TunnelError("invalid_url", "Informational .info servers cannot be used")
-        if not self.kill_switch.active and not internet_available():
-            raise TunnelError("no_internet")
 
-        # Resolve the node with the OS resolver once (2 s cap), then pin the IP
-        # in the outbound. Xray's own DNS is fine for most domains, but public
-        # resolvers return NXDOMAIN for some ccTLDs (.ir); the OS resolver used
-        # by v2rayN has the record. Pinning keeps SNI/Host untouched.
+        # Resolve the node once, then pin the IP in the outbound. Under heavy
+        # filtering the OS resolver is poisoned or blocked and Xray's UDP DNS
+        # is hijacked, so DoH (via IP-literal endpoints) and a last-known-good
+        # cache are tried before relying on the system resolver. Pinning keeps
+        # SNI/Host untouched, so TLS/Reality keep working.
         endpoint = endpoint_of(link)
-        resolved = resolve_ipv4(endpoint[0]) if endpoint else None
+
+        # "Do I have internet?" must not mean "can I reach 1.1.1.1:443".
+        # Under severe Iranian filtering every foreign probe is blackholed
+        # while the VPN node itself (often an Iranian IP) is reachable, and
+        # Android only checks the OS network capability. Treat a reachable
+        # node or any domestic site as a usable uplink too, otherwise Windows
+        # refused to even start Xray with "no internet" for configs that work
+        # fine in Happ and on Android.
+        if not self.kill_switch.active and not internet_available():
+            node_reachable = bool(
+                endpoint and tcp_reachable(endpoint[0], endpoint[1], 1.5)
+            )
+            if not node_reachable and not domestic_available():
+                raise TunnelError("no_internet")
+
+        resolved = resolve_ipv4_resilient(endpoint[0]) if endpoint else None
 
         socks, http = socks_port, http_port
         fallback_checked = False

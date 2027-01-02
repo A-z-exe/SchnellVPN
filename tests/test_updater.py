@@ -59,6 +59,16 @@ def test_pick_release_returns_none_when_up_to_date():
     assert updater.pick_release(releases, "0.2.0") is None
 
 
+def test_pick_release_allow_same_offers_refreshed_current_release():
+    releases = [
+        _release("v1.8.7", [_asset("SchnellVPN-1.8.7.exe")]),
+    ]
+    info = updater.pick_release(releases, "1.8.7", allow_same=True)
+    assert info is not None
+    assert info.version == "1.8.7"
+    assert updater.pick_release(releases, "1.8.8", allow_same=True) is None
+
+
 def test_pick_release_skips_drafts():
     releases = [
         _release("v9.0.0", [_asset("SchnellVPN.exe")], draft=True),

@@ -247,8 +247,12 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
                     Log.w(TAG, "Stored smart-protocol override invalid; using original config")
                 }
                 val speedOptimize = ProfileManager.loadSpeedOptimize(this@SchnellVpnService)
+                val resolvedAddress = XrayConfigBuilder.endpointOf(link)?.first?.let {
+                    ResilientDns.resolve(this@SchnellVpnService, it)
+                }
                 val config = XrayConfigBuilder.buildConfig(
-                    link, SOCKS_PORT, hotspotPort, outboundOverride, smartRouting = speedOptimize
+                    link, SOCKS_PORT, hotspotPort, outboundOverride,
+                    smartRouting = speedOptimize, resolvedAddress = resolvedAddress
                 )
                 VpnStatus.setLastXrayConfig(config)
                 XrayLogBuffer.clear()
@@ -525,9 +529,13 @@ class SchnellVpnService : VpnService(), CoreCallbackHandler {
         XrayLogBuffer.record("connect", "smart-protocol fallback to original config")
         ProtocolStore.clearFor(this, link)
         stopCoreAndHev()
+        val fallbackPin = XrayConfigBuilder.endpointOf(link)?.first?.let {
+            ResilientDns.resolve(this, it)
+        }
         val fallbackConfig = XrayConfigBuilder.buildConfig(
             link, SOCKS_PORT, hotspotPort, null,
-            smartRouting = ProfileManager.loadSpeedOptimize(this)
+            smartRouting = ProfileManager.loadSpeedOptimize(this),
+            resolvedAddress = fallbackPin
         )
         VpnStatus.setLastXrayConfig(fallbackConfig)
         if (!startCoreAndHev(tun, fallbackConfig)) {

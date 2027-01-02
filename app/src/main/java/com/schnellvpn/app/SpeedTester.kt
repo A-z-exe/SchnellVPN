@@ -73,8 +73,14 @@ object SpeedTester {
     suspend fun downloadWithTempCore(context: Context, link: String): Double? =
         withContext(Dispatchers.IO) {
             val port = findFreePort() ?: return@withContext null
+            val resolvedAddress = XrayConfigBuilder.endpointOf(link)?.first?.let {
+                ResilientDns.resolve(context, it)
+            }
             val config = try {
-                XrayConfigBuilder.buildConfig(link, port, 0, null, smartRouting = false)
+                XrayConfigBuilder.buildConfig(
+                    link, port, 0, null, smartRouting = false,
+                    resolvedAddress = resolvedAddress
+                )
             } catch (e: Exception) {
                 Log.w(TAG, "speed temp config failed: ${e.message}")
                 return@withContext null

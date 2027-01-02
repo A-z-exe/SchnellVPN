@@ -251,9 +251,11 @@ object ProtocolTuner {
         // تبدیل variantها به outbound JSON strings برای delay probe config
         val variantLinks = variants.map { applyVariant(link, it) }
         val basePort = findFreeBasePort(variantLinks.size) ?: return@withContext null
+        val hosts = variantLinks.mapNotNull { XrayConfigBuilder.endpointOf(it)?.first }
+        val resolvedHosts = ResilientDns.resolveAll(context, hosts)
 
         val (config, ports) = try {
-            XrayConfigBuilder.buildDelayProbeConfig(variantLinks, basePort)
+            XrayConfigBuilder.buildDelayProbeConfig(variantLinks, basePort, resolvedHosts)
         } catch (e: Exception) {
             Log.w(TAG, "delay config failed: ${e.message}")
             return@withContext null

@@ -88,22 +88,22 @@ class _FakeResponse:
         return False
 
 
-def test_fetch_is_fail_open(monkeypatch):
+def test_fetch_is_fail_open(monkeypatch, tmp_path):
     def boom(_request, _timeout):
         raise urllib.error.URLError("offline")
 
     monkeypatch.setattr(notices_module.updater, "_open", boom)
-    assert fetch("1.0.0", "windows") == []
+    assert fetch("1.0.0", "windows", cache_path=tmp_path / "notices.json") == []
 
 
-def test_fetch_parses_without_network(monkeypatch):
+def test_fetch_parses_without_network(monkeypatch, tmp_path):
     import json
 
     payload = json.dumps(PAYLOAD).encode("utf-8")
     monkeypatch.setattr(
         notices_module.updater, "_open", lambda _request, _timeout: _FakeResponse(payload)
     )
-    items = fetch("1.0.0", "windows")
+    items = fetch("1.0.0", "windows", cache_path=tmp_path / "notices.json")
     assert [notice.id for notice in items] == ["old-clients"]
 
 

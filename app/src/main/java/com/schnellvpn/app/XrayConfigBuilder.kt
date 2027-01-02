@@ -36,7 +36,8 @@ object XrayConfigBuilder {
         socksPort: Int = 10808,
         hotspotHttpPort: Int = 0,
         outboundOverride: String? = null,
-        smartRouting: Boolean = false
+        smartRouting: Boolean = false,
+        resolvedAddress: String? = null
     ): String {
         if (ServerListOps.isInfoLink(link)) {
             throw IllegalArgumentException("Informational .info servers cannot be used")
@@ -51,6 +52,9 @@ object XrayConfigBuilder {
             if (overrideObj != null && ServerListOps.isInfoOutbound(overrideObj)) overrideObj = null
         }
         val outbound = (overrideObj ?: parseOutbound(link)).apply { put("tag", "proxy") }
+        // Pin an IP resolved over DoH/cache so Xray never depends on hijacked DNS.
+        // Only the remote address changes; SNI/Host in streamSettings stay intact.
+        applyPin(outbound, endpointOf(link)?.first, resolvedAddress)
 
         val root = JSONObject()
 
@@ -161,7 +165,11 @@ object XrayConfigBuilder {
      * برای هر لینک یک inbound SOCKS روی 127.0.0.1:[basePort+i] و یک outbound جدا ساخته می‌شود.
      * نتیجه: [json, ports] که ports[i] پورت همان لینک است (null = لوکال/نامعتبر و تست لازم ندارد).
      */
-    fun buildDelayProbeConfig(links: List<String>, basePort: Int): Pair<String, List<Int?>> {
+    fun buildDelayProbeConfig(
+        links: List<String>,
+        basePort: Int,
+        resolvedAddresses: Map<String, String>? = null
+    ): Pair<String, List<Int?>> {
         val inbounds = JSONArray()
         val outbounds = JSONArray()
         val rules = JSONArray()
@@ -177,6 +185,8 @@ object XrayConfigBuilder {
                 ports.add(null)
                 return@forEachIndexed
             }
+
+            applyPin(outbound, host, resolvedAddresses?.get(host))
 
             val inTag = "delay_in_$i"
             val outTag = "delay_out_$i"
@@ -229,6 +239,29 @@ object XrayConfigBuilder {
     private fun isLocalH(host: String): Boolean =
         host == "127.0.0.1" || host.equals("localhost", ignoreCase = true) ||
             host == "::1" || host == "0.0.0.0"
+
+    private fun endpointEntry(outbound: JSONObject): JSONObject? {
+        val settings = outbound.optJSONObject("settings") ?: return null
+        return when (outbound.optString("protocol")) {
+            "vless", "vmess" -> settings.optJSONArray("vnext")?.optJSONObject(0)
+            else -> settings.optJSONArray("servers")?.optJSONObject(0)
+        }
+    }
+
+    private fun pinPreservesTls(outbound: JSONObject): Boolean {
+        val stream = outbound.optJSONObject("streamSettings") ?: return true
+        val security = stream.optString("security", "none").lowercase()
+        if (security != "tls" && security != "reality") return true
+        val tls = stream.optJSONObject("tlsSettings") ?: stream.optJSONObject("realitySettings")
+        return !tls?.optString("serverName", "").isNullOrBlank()
+    }
+
+    private fun applyPin(outbound: JSONObject, host: String?, resolved: String?) {
+        if (host.isNullOrBlank() || resolved.isNullOrBlank()) return
+        if (ResilientDns.isIpLiteral(host) || !ResilientDns.isPublicIpv4(resolved)) return
+        if (!pinPreservesTls(outbound)) return
+        endpointEntry(outbound)?.put("address", resolved.trim())
+    }
 
     /** نوع امنیت لایه‌ی انتقال: tls / reality / none */
     fun securityOf(link: String): String {

@@ -123,3 +123,34 @@ def test_connect_moves_to_a_free_port_pair(wired, monkeypatch):
     assert tunnel.http_port == 10901
     # The system proxy and the monitor follow the ports that actually bound.
     assert proxy.port == 10901
+
+
+def test_connect_proceeds_when_foreign_probes_blocked_but_node_reachable(
+    wired, monkeypatch
+):
+    tunnel, runner, proxy = wired
+    monkeypatch.setattr(client_module, "internet_available", lambda: False)
+    monkeypatch.setattr(client_module, "tcp_reachable", lambda *a, **k: True)
+    monkeypatch.setattr(client_module, "domestic_available", lambda: False)
+    assert tunnel.connect(LINK, socks_port=10808, http_port=10809) == 42
+    assert runner.started and tunnel.connected
+
+
+def test_connect_proceeds_when_only_domestic_sites_answer(wired, monkeypatch):
+    tunnel, runner, proxy = wired
+    monkeypatch.setattr(client_module, "internet_available", lambda: False)
+    monkeypatch.setattr(client_module, "tcp_reachable", lambda *a, **k: False)
+    monkeypatch.setattr(client_module, "domestic_available", lambda: True)
+    assert tunnel.connect(LINK, socks_port=10808, http_port=10809) == 42
+    assert runner.started and tunnel.connected
+
+
+def test_connect_truly_offline_still_fails_with_no_internet(wired, monkeypatch):
+    tunnel, runner, proxy = wired
+    monkeypatch.setattr(client_module, "internet_available", lambda: False)
+    monkeypatch.setattr(client_module, "tcp_reachable", lambda *a, **k: False)
+    monkeypatch.setattr(client_module, "domestic_available", lambda: False)
+    with pytest.raises(TunnelError) as excinfo:
+        tunnel.connect(LINK)
+    assert excinfo.value.key == "no_internet"
+    assert runner.started == []
